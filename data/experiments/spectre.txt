@@ -605,3 +605,4 @@ Epsilon-novelty / held-out coverage curve
    0.5000train                              0.000000     1.000000
    0.5000heldout_test                       0.000000     1.000000
    0.5000spectre                            0.099609     1.000000
+

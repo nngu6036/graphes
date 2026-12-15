@@ -206,6 +206,104 @@ Epsilon-novelty / held-out coverage curve
    0.5000gdss                               0.427734     1.000000
 
 
+#seed 41
+Graph-distribution MMD against held-out test graphs (lower is better)
+Generic graph V.U.N.: benchmark validity, exact-isomorphism uniqueness/novelty, and combined VUN (higher is better)
+V.U.N. describes held-out graphs for train_to_* rows and candidate graphs for model rows; novelty uses the complete training split and VUN is the fraction simultaneously valid, unique, and novel.
+Comparison                        Degree MMD    Clustering MMD     Orbit MMD    Spectral MMD    Graphlet MMD      Validity    Uniqueness       Novelty         VUN
+train_to_test                       0.004733          0.009889      0.000399        0.006979        0.010610      1.000000      0.800000      0.600000    0.600000
+gdss_to_test                        0.018222          0.061318      0.006509        0.023195        0.151584      0.567383      0.997070      1.000000    0.567383
+
+Exact topology-support diagnostics (attributes ignored)
+Population                        WL novel   Exact novel   Iso unique   TV->train   TV->heldout
+train                             0.000000      0.000000     0.640625    0.000000      0.803125
+heldout_test                      0.600000      0.600000     0.800000    0.803125      0.000000
+gdss                              1.000000      1.000000     0.997070    1.000000      1.000000
+Exact novelty = fraction of graphs not isomorphic to any training graph; TV=0 means identical empirical isomorphism-class frequencies.
+
+Generic topology diversity diagnostics (attributes ignored)
+Population                       Exact novel   Iso unique   Mean NN-train   Median NN-train
+train                               0.000000     0.640625        0.000000          0.000000
+heldout_test                        0.600000     0.800000        0.208778          0.257440
+gdss                                1.000000     0.997070        0.499733          0.469048
+Exact novelty detects unseen isomorphism classes; iso uniqueness measures distinct classes within a population; NN-train is a graded [0,1] structural pseudodistance to the nearest training graph.
+
+Epsilon-novelty / held-out coverage curve
+  epsilonPopulation                        eps novel     coverage
+   0.0000train                              0.000000     0.400000
+   0.0000heldout_test                       0.600000     1.000000
+   0.0000gdss                               1.000000     0.000000
+   0.0100train                              0.000000     0.400000
+   0.0100heldout_test                       0.600000     1.000000
+   0.0100gdss                               1.000000     0.000000
+   0.0250train                              0.000000     0.400000
+   0.0250heldout_test                       0.600000     1.000000
+   0.0250gdss                               1.000000     0.000000
+   0.0500train                              0.000000     0.400000
+   0.0500heldout_test                       0.600000     1.000000
+   0.0500gdss                               1.000000     0.000000
+   0.1000train                              0.000000     0.400000
+   0.1000heldout_test                       0.600000     1.000000
+   0.1000gdss                               1.000000     0.000000
+   0.2000train                              0.000000     0.500000
+   0.2000heldout_test                       0.500000     1.000000
+   0.2000gdss                               1.000000     0.000000
+   0.3000train                              0.000000     0.500000
+   0.3000heldout_test                       0.500000     1.000000
+   0.3000gdss                               0.997070     0.300000
+   0.5000train                              0.000000     1.000000
+   0.5000heldout_test                       0.000000     1.000000
+   0.5000gdss                               0.435547     1.000000
+
+#seed 45
+Graph-distribution MMD against held-out test graphs (lower is better)
+Generic graph V.U.N.: benchmark validity, exact-isomorphism uniqueness/novelty, and combined VUN (higher is better)
+V.U.N. describes held-out graphs for train_to_* rows and candidate graphs for model rows; novelty uses the complete training split and VUN is the fraction simultaneously valid, unique, and novel.
+Comparison                        Degree MMD    Clustering MMD     Orbit MMD    Spectral MMD    Graphlet MMD      Validity    Uniqueness       Novelty         VUN
+train_to_test                       0.004733          0.009889      0.000399        0.006979        0.010610      1.000000      0.800000      0.600000    0.600000
+gdss_to_test                        0.020632          0.053701      0.005130        0.018640        0.040477      0.793945      1.000000      1.000000    0.793945
+
+Exact topology-support diagnostics (attributes ignored)
+Population                        WL novel   Exact novel   Iso unique   TV->train   TV->heldout
+train                             0.000000      0.000000     0.640625    0.000000      0.803125
+heldout_test                      0.600000      0.600000     0.800000    0.803125      0.000000
+gdss                              1.000000      1.000000     1.000000    1.000000      1.000000
+Exact novelty = fraction of graphs not isomorphic to any training graph; TV=0 means identical empirical isomorphism-class frequencies.
+
+Generic topology diversity diagnostics (attributes ignored)
+Population                       Exact novel   Iso unique   Mean NN-train   Median NN-train
+train                               0.000000     0.640625        0.000000          0.000000
+heldout_test                        0.600000     0.800000        0.208778          0.257440
+gdss                                1.000000     1.000000        0.469441          0.452381
+Exact novelty detects unseen isomorphism classes; iso uniqueness measures distinct classes within a population; NN-train is a graded [0,1] structural pseudodistance to the nearest training graph.
+
+Epsilon-novelty / held-out coverage curve
+  epsilonPopulation                        eps novel     coverage
+   0.0000train                              0.000000     0.400000
+   0.0000heldout_test                       0.600000     1.000000
+   0.0000gdss                               1.000000     0.000000
+   0.0100train                              0.000000     0.400000
+   0.0100heldout_test                       0.600000     1.000000
+   0.0100gdss                               1.000000     0.000000
+   0.0250train                              0.000000     0.400000
+   0.0250heldout_test                       0.600000     1.000000
+   0.0250gdss                               1.000000     0.000000
+   0.0500train                              0.000000     0.400000
+   0.0500heldout_test                       0.600000     1.000000
+   0.0500gdss                               1.000000     0.000000
+   0.1000train                              0.000000     0.400000
+   0.1000heldout_test                       0.600000     1.000000
+   0.1000gdss                               1.000000     0.000000
+   0.2000train                              0.000000     0.500000
+   0.2000heldout_test                       0.500000     1.000000
+   0.2000gdss                               1.000000     0.000000
+   0.3000train                              0.000000     0.500000
+   0.3000heldout_test                       0.500000     1.000000
+   0.3000gdss                               0.998047     0.050000
+   0.5000train                              0.000000     1.000000
+   0.5000heldout_test                       0.000000     1.000000
+   0.5000gdss                               0.217773     1.000000
+
 
 2. Ego-small
 ============
@@ -258,6 +356,105 @@ for SEED in {42..44}; do
 done
 
 echo "GDSS ego_small loop finished."
+
+#seed 41
+Graph-distribution MMD against held-out test graphs (lower is better)
+Generic graph V.U.N.: benchmark validity, exact-isomorphism uniqueness/novelty, and combined VUN (higher is better)
+V.U.N. describes held-out graphs for train_to_* rows and candidate graphs for model rows; novelty uses the complete training split and VUN is the fraction simultaneously valid, unique, and novel.
+Comparison                        Degree MMD    Clustering MMD     Orbit MMD    Spectral MMD    Graphlet MMD      Validity    Uniqueness       Novelty         VUN
+train_to_test                       0.012987          0.027056      0.008995        0.010686        0.001697      1.000000      0.700000      0.375000    0.325000
+gdss_to_test                        0.017074          0.047366      0.006707        0.012432        0.015764      0.995117      0.293945      0.410156    0.253906
+
+Exact topology-support diagnostics (attributes ignored)
+Population                        WL novel   Exact novel   Iso unique   TV->train   TV->heldout
+train                             0.000000      0.000000     0.546875    0.000000      0.614062
+heldout_test                      0.375000      0.375000     0.700000    0.614062      0.000000
+gdss                              0.410156      0.410156     0.293945    0.503906      0.576367
+Exact novelty = fraction of graphs not isomorphic to any training graph; TV=0 means identical empirical isomorphism-class frequencies.
+
+Generic topology diversity diagnostics (attributes ignored)
+Population                       Exact novel   Iso unique   Mean NN-train   Median NN-train
+train                               0.000000     0.546875        0.000000          0.000000
+heldout_test                        0.375000     0.700000        0.162295          0.000000
+gdss                                0.410156     0.293945        0.175937          0.000000
+Exact novelty detects unseen isomorphism classes; iso uniqueness measures distinct classes within a population; NN-train is a graded [0,1] structural pseudodistance to the nearest training graph.
+
+Epsilon-novelty / held-out coverage curve
+  epsilonPopulation                        eps novel     coverage
+   0.0000train                              0.000000     0.625000
+   0.0000heldout_test                       0.375000     1.000000
+   0.0000gdss                               0.410156     0.825000
+   0.0100train                              0.000000     0.625000
+   0.0100heldout_test                       0.375000     1.000000
+   0.0100gdss                               0.410156     0.825000
+   0.0250train                              0.000000     0.625000
+   0.0250heldout_test                       0.375000     1.000000
+   0.0250gdss                               0.410156     0.825000
+   0.0500train                              0.000000     0.625000
+   0.0500heldout_test                       0.375000     1.000000
+   0.0500gdss                               0.410156     0.825000
+   0.1000train                              0.000000     0.625000
+   0.1000heldout_test                       0.375000     1.000000
+   0.1000gdss                               0.410156     0.825000
+   0.2000train                              0.000000     0.625000
+   0.2000heldout_test                       0.375000     1.000000
+   0.2000gdss                               0.410156     0.825000
+   0.3000train                              0.000000     0.625000
+   0.3000heldout_test                       0.375000     1.000000
+   0.3000gdss                               0.406250     0.825000
+   0.5000train                              0.000000     1.000000
+   0.5000heldout_test                       0.000000     1.000000
+   0.5000gdss                               0.045898     0.975000
+
+
+#seed 45
+Graph-distribution MMD against held-out test graphs (lower is better)
+Generic graph V.U.N.: benchmark validity, exact-isomorphism uniqueness/novelty, and combined VUN (higher is better)
+V.U.N. describes held-out graphs for train_to_* rows and candidate graphs for model rows; novelty uses the complete training split and VUN is the fraction simultaneously valid, unique, and novel.
+Comparison                        Degree MMD    Clustering MMD     Orbit MMD    Spectral MMD    Graphlet MMD      Validity    Uniqueness       Novelty         VUN
+train_to_test                       0.012987          0.027056      0.008995        0.010686        0.001697      1.000000      0.700000      0.375000    0.325000
+gdss_to_test                        0.014712          0.038285      0.011740        0.010543        0.014117      0.995117      0.331055      0.464844    0.290039
+
+Exact topology-support diagnostics (attributes ignored)
+Population                        WL novel   Exact novel   Iso unique   TV->train   TV->heldout
+train                             0.000000      0.000000     0.546875    0.000000      0.614062
+heldout_test                      0.375000      0.375000     0.700000    0.614062      0.000000
+gdss                              0.464844      0.464844     0.331055    0.536133      0.603711
+Exact novelty = fraction of graphs not isomorphic to any training graph; TV=0 means identical empirical isomorphism-class frequencies.
+
+Generic topology diversity diagnostics (attributes ignored)
+Population                       Exact novel   Iso unique   Mean NN-train   Median NN-train
+train                               0.000000     0.546875        0.000000          0.000000
+heldout_test                        0.375000     0.700000        0.162295          0.000000
+gdss                                0.464844     0.331055        0.203504          0.000000
+Exact novelty detects unseen isomorphism classes; iso uniqueness measures distinct classes within a population; NN-train is a graded [0,1] structural pseudodistance to the nearest training graph.
+
+Epsilon-novelty / held-out coverage curve
+  epsilonPopulation                        eps novel     coverage
+   0.0000train                              0.000000     0.625000
+   0.0000heldout_test                       0.375000     1.000000
+   0.0000gdss                               0.464844     0.725000
+   0.0100train                              0.000000     0.625000
+   0.0100heldout_test                       0.375000     1.000000
+   0.0100gdss                               0.464844     0.725000
+   0.0250train                              0.000000     0.625000
+   0.0250heldout_test                       0.375000     1.000000
+   0.0250gdss                               0.464844     0.725000
+   0.0500train                              0.000000     0.625000
+   0.0500heldout_test                       0.375000     1.000000
+   0.0500gdss                               0.464844     0.725000
+   0.1000train                              0.000000     0.625000
+   0.1000heldout_test                       0.375000     1.000000
+   0.1000gdss                               0.464844     0.725000
+   0.2000train                              0.000000     0.625000
+   0.2000heldout_test                       0.375000     1.000000
+   0.2000gdss                               0.464844     0.725000
+   0.3000train                              0.000000     0.625000
+   0.3000heldout_test                       0.375000     1.000000
+   0.3000gdss                               0.458984     0.725000
+   0.5000train                              0.000000     1.000000
+   0.5000heldout_test                       0.000000     1.000000
+   0.5000gdss                               0.064453     0.975000
 
 #Seed 42
 
@@ -417,10 +614,7 @@ Epsilon-novelty / held-out coverage curve
 3. ZINC
 =======
 
-3.1 Seed 42
------------
-
-Training
+#seed 42
 
 export GDSS=/home/quang/GDSS
 export GDSS_PYTHON=/home/quang/miniconda3/envs/gdss/bin/python
@@ -437,7 +631,6 @@ PYTHONPATH=src python scripts/run_gdss_baseline.py \
   --run-id "$RUN" \
   --device gpu
 
-Generation
 
 PYTHONPATH=src python scripts/run_gdss_baseline.py \
   --stage generate \
@@ -448,8 +641,6 @@ PYTHONPATH=src python scripts/run_gdss_baseline.py \
   --run-id "$RUN" \
   --num-samples "$N" \
   --device gpu
-
-Molecular evaluation
 
 GEN_DIR="outputs/baselines/gdss/zinc/$RUN/generations/seed_42_n_${N}"
 
@@ -463,8 +654,6 @@ python scripts/evaluate_generated_molecules.py \
   --metric-molecule-source raw_valid \
   --output-dir "$GEN_DIR/evaluation_molecules_raw"
 
-QED evaluation
-
 PYTHONHASHSEED=42 PYTHONPATH=src \
 python scripts/evaluate_qed_research.py \
   --generated-graphs "$GEN_DIR/base_graphs.pkl" \
@@ -475,7 +664,6 @@ python scripts/evaluate_qed_research.py \
   --thresholds 0.5 0.7 \
   --output-dir "$GEN_DIR/evaluation_qed"
 
-Recorded molecular evaluation
 
 Metric                                                                 Recorded value
 --------------------------------------------------------------  ---------------------
@@ -541,10 +729,7 @@ Recorded QED results
   "qed_wasserstein_1": 0.1090274926105915
 }
 
-3.2 Seed 43
------------
-
-Training
+#seed 43
 
 export GDSS=/home/quang/GDSS
 export GDSS_PYTHON=/home/quang/miniconda3/envs/gdss/bin/python
@@ -561,8 +746,6 @@ PYTHONPATH=src python scripts/run_gdss_baseline.py \
   --run-id "$RUN" \
   --device gpu
 
-Generation
-
 PYTHONPATH=src python scripts/run_gdss_baseline.py \
   --stage generate \
   --dataset zinc \
@@ -572,8 +755,6 @@ PYTHONPATH=src python scripts/run_gdss_baseline.py \
   --run-id "$RUN" \
   --num-samples "$N" \
   --device gpu
-
-Molecular evaluation
 
 GEN_DIR="outputs/baselines/gdss/zinc/$RUN/generations/seed_43_n_${N}"
 
@@ -587,8 +768,6 @@ python scripts/evaluate_generated_molecules.py \
   --metric-molecule-source raw_valid \
   --output-dir "$GEN_DIR/evaluation_molecules_raw"
 
-QED evaluation
-
 PYTHONHASHSEED=43 PYTHONPATH=src \
 python scripts/evaluate_qed_research.py \
   --generated-graphs "$GEN_DIR/base_graphs.pkl" \
@@ -599,7 +778,7 @@ python scripts/evaluate_qed_research.py \
   --thresholds 0.5 0.7 \
   --output-dir "$GEN_DIR/evaluation_qed"
 
-Recorded molecular evaluation
+
 
 Metric                                                                 Recorded value
 --------------------------------------------------------------  ---------------------
@@ -665,10 +844,7 @@ Recorded QED results
   "qed_wasserstein_1": 0.11842772024682874
 }
 
-3.3 Seed 44
------------
-
-Training
+#seed 44
 
 export GDSS=/home/quang/GDSS
 export GDSS_PYTHON=/home/quang/miniconda3/envs/gdss/bin/python
@@ -685,8 +861,6 @@ PYTHONPATH=src python scripts/run_gdss_baseline.py \
   --run-id "$RUN" \
   --device gpu
 
-Generation
-
 PYTHONPATH=src python scripts/run_gdss_baseline.py \
   --stage generate \
   --dataset zinc \
@@ -696,8 +870,6 @@ PYTHONPATH=src python scripts/run_gdss_baseline.py \
   --run-id "$RUN" \
   --num-samples "$N" \
   --device gpu
-
-Molecular evaluation
 
 GEN_DIR="outputs/baselines/gdss/zinc/$RUN/generations/seed_44_n_${N}"
 
@@ -711,7 +883,6 @@ python scripts/evaluate_generated_molecules.py \
   --metric-molecule-source raw_valid \
   --output-dir "$GEN_DIR/evaluation_molecules_raw"
 
-QED evaluation
 
 PYTHONHASHSEED=44 PYTHONPATH=src \
 python scripts/evaluate_qed_research.py \
@@ -788,6 +959,135 @@ Recorded QED results
   "qed_mean_minus_reference": -0.2708318830839653,
   "qed_wasserstein_1": 0.27083188308396533
 }
+
+
+#seed 41
+Molecular evaluation
+  validity: 0.8475
+  validity_with_correction: 1.0
+  validity_with_projected_formal_charges: 0.9491
+  validity_without_correction: 0.8475
+  fcd: 26.259340543431804
+  num_generated_graphs: 10000
+  num_valid_generated_molecules: 8475
+  num_invalid_generated_molecules: 1525
+  num_valid_generated_molecules_with_projected_formal_charges: 9491
+  num_invalid_generated_molecules_after_projected_formal_charges: 509
+  num_raw_invalid_resolved_by_projected_formal_charges: 1016
+  projected_formal_charge_success_rate_on_raw_invalid: 0.6662295081967213
+  num_valid_generated_molecules_with_correction: 10000
+  num_invalid_generated_molecules_after_correction: 0
+  num_molecules_corrected_to_valid: 1525
+  correction_success_rate_on_raw_invalid: 1.0
+  metric_molecule_source: raw_valid
+  hogdiff_compatible_distribution_metrics: False
+  uniqueness_rate: 1.0
+  unique_valid_count: 8475
+  novelty_rate: 1.0
+  novel_unique_valid_count: 8475
+  nspdk_mmd: 0.09256123120742364
+  nspdk_mmd_valid_only: 0.09256123120742364
+  graphlet_histogram_mmd: None
+  graphlet_selected_mass_mmd: None
+  graphlet_histogram_mmd_by_order: {}
+  graphlet_selected_mass_mmd_by_order: {}
+  nspdk_proxy_mmd_all_generated: 0.0021214391711407046
+  nspdk_proxy_mmd_metric_source: 0.002322576571804528
+  fcd_num_reference_molecules: 23728
+  fcd_num_valid_generated_molecules: 8475
+  fcd_generated_smiles_source: raw_valid
+
+{
+  "num_generated_graphs": 10000,
+  "num_raw_valid": 8475,
+  "validity_without_correction": 0.8475,
+  "qed_mean": 0.5952154847490698,
+  "qed_std_within_run": 0.14826196415807189,
+  "qed_median": 0.6125933364219343,
+  "qed_q10": 0.3866001317869643,
+  "qed_q90": 0.7779188604562364,
+  "qed_unique_valid_mean": 0.5952154847490698,
+  "num_unique_raw_valid": 8475,
+  "qed_yield": 0.5044451233248385,
+  "num_raw_valid_single_component": 5551,
+  "valid_single_component_yield": 0.5551,
+  "qed_single_component_mean": 0.5964129936636211,
+  "qed_ge_0p5_fraction_valid": 0.7316814159292035,
+  "qed_ge_0p5_yield_all": 0.6201,
+  "qed_ge_0p7_fraction_valid": 0.28188790560471977,
+  "qed_ge_0p7_yield_all": 0.2389,
+  "reference_num_graphs": 24887,
+  "reference_num_raw_valid": 23728,
+  "reference_qed_mean": 0.7512321466819076,
+  "qed_mean_minus_reference": -0.1560166619328378,
+  "qed_wasserstein_1": 0.15601666193283767
+}
+
+#seed 45
+
+  "metrics": {
+    "correction_success_rate_on_raw_invalid": 1.0,
+    "fcd": 17.885356858930898,
+    "fcd_generated_smiles_source": "raw_valid",
+    "fcd_num_reference_molecules": 23728,
+    "fcd_num_valid_generated_molecules": 8987,
+    "graphlet_histogram_mmd": null,
+    "graphlet_histogram_mmd_by_order": {},
+    "graphlet_selected_mass_mmd": null,
+    "graphlet_selected_mass_mmd_by_order": {},
+    "hogdiff_compatible_distribution_metrics": false,
+    "metric_molecule_source": "raw_valid",
+    "novel_unique_valid_count": 8987,
+    "novelty_rate": 1.0,
+    "nspdk_mmd": 0.022552369165699686,
+    "nspdk_mmd_valid_only": 0.022552369165699686,
+    "nspdk_proxy_mmd_all_generated": 0.00039414631790076285,
+    "nspdk_proxy_mmd_metric_source": 0.0004400725925234936,
+    "num_generated_graphs": 10000,
+    "num_invalid_generated_molecules": 1013,
+    "num_invalid_generated_molecules_after_correction": 0,
+    "num_invalid_generated_molecules_after_projected_formal_charges": 283,
+    "num_molecules_corrected_to_valid": 1013,
+    "num_raw_invalid_resolved_by_projected_formal_charges": 730,
+    "num_valid_generated_molecules": 8987,
+    "num_valid_generated_molecules_with_correction": 10000,
+    "num_valid_generated_molecules_with_projected_formal_charges": 9717,
+    "projected_formal_charge_success_rate_on_raw_invalid": 0.7206317867719645,
+    "unique_valid_count": 8987,
+    "uniqueness_rate": 1.0,
+    "validity": 0.8987,
+    "validity_with_correction": 1.0,
+    "validity_with_projected_formal_charges": 0.9717,
+    "validity_without_correction": 0.8987
+  },
+
+{
+  "num_generated_graphs": 10000,
+  "num_raw_valid": 8987,
+  "validity_without_correction": 0.8987,
+  "qed_mean": 0.6564381555371608,
+  "qed_std_within_run": 0.15545143416017246,
+  "qed_median": 0.6864963960195507,
+  "qed_q10": 0.4333202553542279,
+  "qed_q90": 0.8336813230656014,
+  "qed_unique_valid_mean": 0.6564381555371608,
+  "num_unique_raw_valid": 8987,
+  "qed_yield": 0.5899409703812503,
+  "num_raw_valid_single_component": 5459,
+  "valid_single_component_yield": 0.5459,
+  "qed_single_component_mean": 0.6481252030220266,
+  "qed_ge_0p5_fraction_valid": 0.8389896517191499,
+  "qed_ge_0p5_yield_all": 0.754,
+  "qed_ge_0p7_fraction_valid": 0.4623344831423167,
+  "qed_ge_0p7_yield_all": 0.4155,
+  "reference_num_graphs": 24887,
+  "reference_num_raw_valid": 23728,
+  "reference_qed_mean": 0.7512321466819076,
+  "qed_mean_minus_reference": -0.09479399114474685,
+  "qed_wasserstein_1": 0.09479399114474683
+}
+
+
 
 4. QM9
 ======
@@ -1161,4 +1461,130 @@ Recorded QED results
   "reference_qed_mean": 0.4661002280919897,
   "qed_mean_minus_reference": -0.009641616303649458,
   "qed_wasserstein_1": 0.009641616303649429
+}
+
+
+#seed 41
+Molecular evaluation
+  validity: 0.8272
+  validity_with_correction: 1.0
+  validity_with_projected_formal_charges: 0.9791
+  validity_without_correction: 0.8272
+  fcd: 2.55743460000177
+  num_generated_graphs: 10000
+  num_valid_generated_molecules: 8272
+  num_invalid_generated_molecules: 1728
+  num_valid_generated_molecules_with_projected_formal_charges: 9791
+  num_invalid_generated_molecules_after_projected_formal_charges: 209
+  num_raw_invalid_resolved_by_projected_formal_charges: 1519
+  projected_formal_charge_success_rate_on_raw_invalid: 0.8790509259259259
+  num_valid_generated_molecules_with_correction: 10000
+  num_invalid_generated_molecules_after_correction: 0
+  num_molecules_corrected_to_valid: 1728
+  correction_success_rate_on_raw_invalid: 1.0
+  metric_molecule_source: raw_valid
+  hogdiff_compatible_distribution_metrics: False
+  uniqueness_rate: 0.9915377176015474
+  unique_valid_count: 8202
+  novelty_rate: 0.8538161424042916
+  novel_unique_valid_count: 7003
+  nspdk_mmd: 0.0031311635621759618
+  nspdk_mmd_valid_only: 0.0031311635621759618
+  graphlet_histogram_mmd: None
+  graphlet_selected_mass_mmd: None
+  graphlet_histogram_mmd_by_order: {}
+  graphlet_selected_mass_mmd_by_order: {}
+  nspdk_proxy_mmd_all_generated: 0.00017682558791154763
+  nspdk_proxy_mmd_metric_source: 0.00014375272600328765
+  fcd_num_reference_molecules: 12997
+  fcd_num_valid_generated_molecules: 8272
+  fcd_generated_smiles_source: raw_valid
+
+{
+  "num_generated_graphs": 10000,
+  "num_raw_valid": 8272,
+  "validity_without_correction": 0.8272,
+  "qed_mean": 0.4563257671772219,
+  "qed_std_within_run": 0.08322266555621821,
+  "qed_median": 0.46990337551578876,
+  "qed_q10": 0.33994569803687946,
+  "qed_q90": 0.5515284325603751,
+  "qed_unique_valid_mean": 0.45593681724304364,
+  "num_unique_raw_valid": 8202,
+  "qed_yield": 0.37747267460899986,
+  "num_raw_valid_single_component": 7663,
+  "valid_single_component_yield": 0.7663,
+  "qed_single_component_mean": 0.4582549852492035,
+  "qed_ge_0p5_fraction_valid": 0.3230174081237911,
+  "qed_ge_0p5_yield_all": 0.2672,
+  "qed_ge_0p7_fraction_valid": 0.0,
+  "qed_ge_0p7_yield_all": 0.0,
+  "reference_num_graphs": 13083,
+  "reference_num_raw_valid": 12997,
+  "reference_qed_mean": 0.4661002280919897,
+  "qed_mean_minus_reference": -0.009774460914767802,
+  "qed_wasserstein_1": 0.009774460914767814
+}
+
+
+#seed 45
+Molecular evaluation
+  validity: 0.8575
+  validity_with_correction: 1.0
+  validity_with_projected_formal_charges: 0.9733
+  validity_without_correction: 0.8575
+  fcd: 2.8439551590784227
+  num_generated_graphs: 10000
+  num_valid_generated_molecules: 8575
+  num_invalid_generated_molecules: 1425
+  num_valid_generated_molecules_with_projected_formal_charges: 9733
+  num_invalid_generated_molecules_after_projected_formal_charges: 267
+  num_raw_invalid_resolved_by_projected_formal_charges: 1158
+  projected_formal_charge_success_rate_on_raw_invalid: 0.8126315789473684
+  num_valid_generated_molecules_with_correction: 10000
+  num_invalid_generated_molecules_after_correction: 0
+  num_molecules_corrected_to_valid: 1425
+  correction_success_rate_on_raw_invalid: 1.0
+  metric_molecule_source: raw_valid
+  hogdiff_compatible_distribution_metrics: False
+  uniqueness_rate: 0.9863556851311953
+  unique_valid_count: 8458
+  novelty_rate: 0.8395601797115158
+  novel_unique_valid_count: 7101
+  nspdk_mmd: 0.005950246935911465
+  nspdk_mmd_valid_only: 0.005950246935911465
+  graphlet_histogram_mmd: None
+  graphlet_selected_mass_mmd: None
+  graphlet_histogram_mmd_by_order: {}
+  graphlet_selected_mass_mmd_by_order: {}
+  nspdk_proxy_mmd_all_generated: 0.0001637908044652665
+  nspdk_proxy_mmd_metric_source: 0.00016090208143707162
+  fcd_num_reference_molecules: 12997
+  fcd_num_valid_generated_molecules: 8575
+  fcd_generated_smiles_source: raw_valid
+
+{
+  "num_generated_graphs": 10000,
+  "num_raw_valid": 8575,
+  "validity_without_correction": 0.8575,
+  "qed_mean": 0.4608845465324285,
+  "qed_std_within_run": 0.09018743220513875,
+  "qed_median": 0.47641811248498134,
+  "qed_q10": 0.3276851879194678,
+  "qed_q90": 0.563178116747047,
+  "qed_unique_valid_mean": 0.460162000448191,
+  "num_unique_raw_valid": 8458,
+  "qed_yield": 0.3952084986515582,
+  "num_raw_valid_single_component": 7417,
+  "valid_single_component_yield": 0.7417,
+  "qed_single_component_mean": 0.46525543578930845,
+  "qed_ge_0p5_fraction_valid": 0.3799416909620991,
+  "qed_ge_0p5_yield_all": 0.3258,
+  "qed_ge_0p7_fraction_valid": 0.0,
+  "qed_ge_0p7_yield_all": 0.0,
+  "reference_num_graphs": 13083,
+  "reference_num_raw_valid": 12997,
+  "reference_qed_mean": 0.4661002280919897,
+  "qed_mean_minus_reference": -0.005215681559561203,
+  "qed_wasserstein_1": 0.013694744149631356
 }

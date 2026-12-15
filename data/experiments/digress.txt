@@ -1382,3 +1382,65 @@ Molecular evaluation
   "qed_mean_minus_reference": -0.006434898373589237,
   "qed_wasserstein_1": 0.008175752139985915
 }
+
+#seed 45
+Molecular evaluation
+  validity: 0.9465
+  validity_with_correction: 1.0
+  validity_with_projected_formal_charges: 0.987
+  validity_without_correction: 0.9465
+  fcd: 1.1674557309717386
+  num_generated_graphs: 10000
+  num_valid_generated_molecules: 9465
+  num_invalid_generated_molecules: 535
+  num_valid_generated_molecules_with_projected_formal_charges: 9870
+  num_invalid_generated_molecules_after_projected_formal_charges: 130
+  num_raw_invalid_resolved_by_projected_formal_charges: 405
+  projected_formal_charge_success_rate_on_raw_invalid: 0.7570093457943925
+  num_valid_generated_molecules_with_correction: 10000
+  num_invalid_generated_molecules_after_correction: 0
+  num_molecules_corrected_to_valid: 535
+  correction_success_rate_on_raw_invalid: 1.0
+  metric_molecule_source: raw_valid
+  hogdiff_compatible_distribution_metrics: False
+  uniqueness_rate: 1.0
+  unique_valid_count: 9465
+  novelty_rate: 0.9998943475964078
+  novel_unique_valid_count: 9464
+  nspdk_mmd: 0.000503698743508785
+  nspdk_mmd_valid_only: 0.000503698743508785
+  graphlet_histogram_mmd: None
+  graphlet_selected_mass_mmd: None
+  graphlet_histogram_mmd_by_order: {}
+  graphlet_selected_mass_mmd_by_order: {}
+  nspdk_proxy_mmd_all_generated: 5.609878718638629e-06
+  nspdk_proxy_mmd_metric_source: 5.214469796112642e-06
+  fcd_num_reference_molecules: 23728
+  fcd_num_valid_generated_molecules: 9465
+  fcd_generated_smiles_source: raw_valid
+
+{
+  "num_generated_graphs": 10000,
+  "num_raw_valid": 9465,
+  "validity_without_correction": 0.9465,
+  "qed_mean": 0.7420896736778577,
+  "qed_std_within_run": 0.13227671057168372,
+  "qed_median": 0.7712549688614151,
+  "qed_q10": 0.5527613463628124,
+  "qed_q90": 0.8870668316492298,
+  "qed_unique_valid_mean": 0.7420896736778577,
+  "num_unique_raw_valid": 9465,
+  "qed_yield": 0.7023878761360925,
+  "num_raw_valid_single_component": 8872,
+  "valid_single_component_yield": 0.8872,
+  "qed_single_component_mean": 0.7445726824970196,
+  "qed_ge_0p5_fraction_valid": 0.9381933438985737,
+  "qed_ge_0p5_yield_all": 0.888,
+  "qed_ge_0p7_fraction_valid": 0.6865293185419968,
+  "qed_ge_0p7_yield_all": 0.6498,
+  "reference_num_graphs": 24887,
+  "reference_num_raw_valid": 23728,
+  "reference_qed_mean": 0.7512321466819076,
+  "qed_mean_minus_reference": -0.009142473004049911,
+  "qed_wasserstein_1": 0.009142749915152872
+}
