@@ -326,6 +326,92 @@ def _tensor_digest(named_tensors: Mapping[str, Any]) -> str:
     return digest.hexdigest()
 
 
+def _audit_frozen_spectral_transform(refitted: Mapping[str, Any], saved: Mapping[str, Any], *,
+                                     options: Mapping[str, Any], max_nodes: int,
+                                     donor_sizes: Any) -> dict[str, Any]:
+    """Check the coordinate contract, not bitwise equality of a redundant refit.
+
+    The verified reference checkpoint owns the fitted normalization.  The
+    caller must use that exact transform for training and generation.  A fresh
+    fit is retained only as a numerical diagnostic, after the ordered donor
+    bank, dataset fingerprint and SDE have been checked by the caller.
+    """
+    import numpy as np
+
+    required = {"kind", "epsilon", "exp_clip", "mean", "std", "count"}
+    if not required.issubset(refitted) or not required.issubset(saved):
+        raise ValueError("Frozen spectral transform lacks required log-gap metadata")
+    # Everything other than the two fitted floating-point arrays is part of
+    # the exact coordinate/normalization contract (including any extra keys).
+    def definition(transform):
+        return {key: value for key, value in transform.items() if key not in {"mean", "std", "count"}}
+    if definition(refitted) != definition(saved):
+        raise ValueError("Attribute control changed the spectral transform definition")
+    if (saved["kind"] != "laplacian_log_gap"
+            or saved["epsilon"] != float(options["sde"].get("log_gap_epsilon", 1e-6))
+            or saved["exp_clip"] != float(options["sde"].get("log_gap_exp_clip", 20))
+            or not np.isfinite(saved["epsilon"]) or saved["epsilon"] <= 0
+            or not np.isfinite(saved["exp_clip"]) or saved["exp_clip"] <= 0):
+        raise ValueError("Frozen spectral transform is incompatible with the configured log-gap coordinates")
+
+    sizes = np.asarray(donor_sizes)
+    if (max_nodes < 1 or sizes.ndim != 1 or sizes.size == 0
+            or sizes.dtype.kind not in "iu" or np.any(sizes < 1) or np.any(sizes > max_nodes)):
+        raise ValueError("Invalid training donor sizes for frozen spectral transform")
+    size_counts = np.bincount(sizes.astype(np.int64), minlength=max_nodes + 1)
+    expected_counts = np.cumsum(size_counts[::-1])[::-1][1:].copy()
+    expected_counts[0] = 0  # fixed trivial Laplacian coordinate, never diffused
+
+    def validated_arrays(transform, label):
+        arrays = {}
+        for key in ("mean", "std", "count"):
+            values = np.asarray(transform[key])
+            if values.shape != (max_nodes,) or values.dtype.kind not in "iuf" or not np.isfinite(values).all():
+                raise ValueError(f"{label} spectral transform has invalid {key} coordinates")
+            arrays[key] = values.astype(np.float64)
+        if not np.array_equal(arrays["count"], expected_counts):
+            raise ValueError(f"{label} spectral transform coordinate counts differ from the verified training donor sizes")
+        if np.any(arrays["std"] <= 0):
+            raise ValueError(f"{label} spectral transform has non-positive standard deviations")
+        inactive = expected_counts == 0
+        if np.any(arrays["mean"][inactive] != 0) or np.any(arrays["std"][inactive] != 1):
+            raise ValueError(f"{label} spectral transform changed the inactive/dummy coordinates")
+        return arrays
+
+    current = validated_arrays(refitted, "Refitted")
+    reference = validated_arrays(saved, "Reference")
+    mean_delta = np.abs(current["mean"] - reference["mean"])
+    std_delta = np.abs(current["std"] - reference["std"])
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        standardized_delta = mean_delta / reference["std"]
+        relative_std_delta = std_delta / reference["std"]
+    if not all(np.isfinite(value).all() for value in (mean_delta, std_delta, standardized_delta, relative_std_delta)):
+        raise ValueError("Non-finite spectral transform difference")
+    changed = np.flatnonzero((mean_delta != 0) | (std_delta != 0))
+    audit = {
+        "policy": "reuse_exact_verified_checkpoint_transform",
+        "coordinate_definition_and_counts_verified": True,
+        "refitted_stats_equal": bool(changed.size == 0),
+        "changed_coordinates": changed.tolist(),
+        "max_abs_mean_difference": float(mean_delta.max()),
+        "max_abs_std_difference": float(std_delta.max()),
+        "max_standardized_mean_difference": float(standardized_delta.max()),
+        "max_relative_std_difference": float(relative_std_delta.max()),
+        "reference_transform_sha256": json_digest(saved),
+        "refitted_transform_sha256": json_digest(refitted),
+        "reference_transform": copy.deepcopy(dict(saved)),
+        "refitted_transform": copy.deepcopy(dict(refitted)),
+    }
+    if changed.size:
+        print("[attribute-only] refitted log-gap statistics differ from the verified checkpoint; "
+              "using the checkpoint transform unchanged. "
+              f"max |delta mean|={audit['max_abs_mean_difference']:.9g}; "
+              f"max |delta std|={audit['max_abs_std_difference']:.9g}; "
+              f"max |delta mean|/reference std={audit['max_standardized_mean_difference']:.9g}; "
+              f"max |delta std|/reference std={audit['max_relative_std_difference']:.9g}", flush=True)
+    return audit
+
+
 def initialize_frozen_topology(model_x: Any, model_lam: Any, *, options: Mapping[str, Any], dataset_fingerprint: str, train_seed: int, model_config: Mapping[str, Any], topology_meta: Mapping[str, Any], spectral_transform: Mapping[str, Any], basis_adjacencies: Any, basis_num_nodes: Any) -> dict[str, Any]:
     """Load topology weights only; fresh attribute weights retain their seed initialization."""
     import numpy as np
@@ -378,12 +464,18 @@ def initialize_frozen_topology(model_x: Any, model_lam: Any, *, options: Mapping
         if isinstance(value, (tuple, list)):
             return [plain(v) for v in value]
         return value
-    if plain(spectral_transform) != plain(state["spectral_transform"]):
-        raise ValueError("Attribute control recomputed a different topology spectral transform")
     if not np.array_equal(basis_adjacencies, state["basis_adjacencies"]) or not np.array_equal(basis_num_nodes, state["basis_num_nodes"]):
         raise ValueError("Attribute control's training donor pool differs from the reference")
     if plain(options["sde"]) != plain(state["sde"]):
         raise ValueError("Attribute control changed the topology diffusion process")
+    # The saved model was trained in these fitted coordinates. Do not require a
+    # redundant fit to reproduce floating-point reductions exactly. Validate
+    # the coordinate definition and support, and audit the numerical drift.
+    transform_audit = _audit_frozen_spectral_transform(
+        plain(spectral_transform), plain(state["spectral_transform"]),
+        options=options, max_nodes=int(model_config["max_nodes"]),
+        donor_sizes=basis_num_nodes,
+    )
     names = _topology_parameter_names(model_lam)
     fresh = model_lam.state_dict()
     for name in names:
@@ -404,6 +496,7 @@ def initialize_frozen_topology(model_x: Any, model_lam: Any, *, options: Mapping
         "reference": reference, "topology_parameter_names": names,
         "frozen_topology_sha256": _tensor_digest(topology_state),
         "spectral_transform": copy.deepcopy(state["spectral_transform"]),
+        "spectral_transform_audit": transform_audit,
         "basis_adjacencies": state["basis_adjacencies"], "basis_num_nodes": state["basis_num_nodes"],
         "ema_x_state": state["ema_x_state"],
         "ema_topology_state": {name: state["ema_spectrum_state"][name] for name in names},
@@ -420,6 +513,7 @@ def assert_frozen_topology(model_x: Any, model_lam: Any, frozen: Mapping[str, An
         "format": "grapher_attribute_only_learning_v1", "training_scope": "fresh_attribute_parameters_only",
         "topology_parameters_frozen": True, "reference": copy.deepcopy(frozen["reference"]),
         "topology_parameter_sha256_before": digest, "topology_parameter_sha256_after": digest,
+        "spectral_transform_audit": copy.deepcopy(frozen["spectral_transform_audit"]),
     }
 
 
