@@ -98,6 +98,35 @@ def native_arg(command, key, default=None):
     return default
 
 
+def initialize_cuda_profile(torch, device, environment):
+    """Initialize the selected CUDA allocator before resetting peak counters.
+
+    Some PyTorch releases do not lazily initialize CUDA in
+    reset_peak_memory_stats. Keep this setup inside the wall-clock interval;
+    do not warm up the model or draw random samples.
+    """
+    if device.type != "cuda":
+        return device
+    if not torch.cuda.is_available():
+        raise RuntimeError(f"Requested CUDA device {device}, but CUDA is unavailable in this Python environment")
+    visible = torch.cuda.device_count()
+    if device.index is not None and not 0 <= device.index < visible:
+        raise RuntimeError(f"Requested CUDA device {device}, but only {visible} CUDA device(s) are visible")
+    torch.cuda.init()
+    index = device.index if device.index is not None else torch.cuda.current_device()
+    if not 0 <= index < visible:
+        raise RuntimeError(f"CUDA device index {index} is outside the {visible} visible device(s)")
+    # Explicit selection and synchronization establish the context/allocator.
+    # Pass a concrete integer to the memory API for older PyTorch versions.
+    torch.cuda.set_device(index)
+    torch.cuda.synchronize(index)
+    torch.cuda.reset_peak_memory_stats(index)
+    environment["gpu"] = torch.cuda.get_device_name(index)
+    environment["cuda_version"] = torch.version.cuda
+    environment["cuda_device_index"] = index
+    return torch.device("cuda", index)
+
+
 def cache_snapshot(run_dir):
     root = run_dir.parent / "_preprocess_cache"
     return [{"path": str(path.resolve()), "size_bytes": path.stat().st_size,
@@ -154,19 +183,19 @@ def main(argv=None):
     recorder = None
     torch = None
     device = None
+    cuda_memory_ready = False
     restore_wrappers = None
     try:
         import torch
         from grapher.models.grapher.paper_measurement import Recorder
         raw_device = native_arg(command, "--device", "auto")
         device = torch.device("cuda:0" if raw_device == "auto" and torch.cuda.is_available() else ("cpu" if raw_device == "auto" else raw_device))
+        if device.type == "cuda":
+            device = initialize_cuda_profile(torch, device, report["environment"])
+            cuda_memory_ready = True
         def sync():
             if device.type == "cuda" and torch.cuda.is_initialized():
-                torch.cuda.synchronize(device)
-        if device.type == "cuda":
-            torch.cuda.reset_peak_memory_stats(device)
-            report["environment"]["gpu"] = torch.cuda.get_device_name(device)
-            report["environment"]["cuda_version"] = torch.version.cuda
+                torch.cuda.synchronize(device.index)
         recorder = Recorder(synchronize=sync)
         restore_wrappers = install_wrappers(recorder, phase)
         old_argv = sys.argv
@@ -202,12 +231,23 @@ def main(argv=None):
             report["attempt_batch_sizes"] = recorder.attempt_batches
             assigned = sum(s["exclusive_seconds"] for s in recorder.stages.values())
             report["unclassified_seconds"] = max(0.0, report["wall_seconds"] - assigned)
-        if torch is not None and device is not None and device.type == "cuda" and torch.cuda.is_available() and torch.cuda.is_initialized():
-            report["peak_gpu_allocated_bytes"] = torch.cuda.max_memory_allocated(device)
-            report["peak_gpu_reserved_bytes"] = torch.cuda.max_memory_reserved(device)
-        else:
-            report["peak_gpu_allocated_bytes"] = None
-            report["peak_gpu_reserved_bytes"] = None
+        report["peak_gpu_allocated_bytes"] = None
+        report["peak_gpu_reserved_bytes"] = None
+        if cuda_memory_ready:
+            try:
+                report["peak_gpu_allocated_bytes"] = torch.cuda.max_memory_allocated(device.index)
+                report["peak_gpu_reserved_bytes"] = torch.cuda.max_memory_reserved(device.index)
+            except Exception as exc:
+                # Preserve the original failure and still write the report if
+                # the CUDA context was lost during the measured operation.
+                report["peak_gpu_allocated_bytes"] = None
+                report["peak_gpu_reserved_bytes"] = None
+                report["gpu_memory_measurement_error"] = f"{type(exc).__name__}: {exc}"
+                if exit_code == 0:
+                    exit_code = 1
+                    report["exit_code"] = exit_code
+                    report["status"] = "failed"
+                    report["error"] = report["gpu_memory_measurement_error"]
         if phase == "generate":
             report["seconds_per_requested_sample"] = report["wall_seconds"] / args.requested_count
             report["stage_seconds_per_requested_sample"] = {k: v["exclusive_seconds"] / args.requested_count for k, v in report.get("stages", {}).items()}
