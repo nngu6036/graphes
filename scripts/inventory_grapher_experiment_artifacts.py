@@ -37,7 +37,14 @@ def main(argv=None):
             for key,value in data.items():
                 if not isinstance(value,dict) or "path" not in value or "sha256" not in value:
                     continue
-                candidate=path.parent/str(value["path"])
+                base = path.parent
+                # Exporters copy source_artifact from the generation manifest.
+                # base_graphs remains local, even when both filenames coincide.
+                if (key == "source_artifact" and base.parent.name == "ablations"
+                        and data.get("format") in {"graphes_matched_ablation_export_v1",
+                                                   "graphes_molecular_ablation_export_v1"}):
+                    base = base.parent.parent
+                candidate = base / str(value["path"])
                 actual=sha(candidate) if candidate.is_file() else None
                 artifacts.append({"key":key,"path":str(candidate),"recorded_sha256":value["sha256"],"observed_sha256":actual,"matches":actual==value["sha256"]})
             row["artifacts"]=artifacts
