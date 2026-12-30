@@ -23,7 +23,7 @@ import sys
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 from grapher.experiments.learning_ablation import (
-    CONTROLS, DATASETS, DEFINITIONS, MOLECULAR, SERIALIZED, applicable_controls,
+    COORDINATES, CONTROLS, DATASETS, DEFINITIONS, MOLECULAR, SERIALIZED, applicable_controls,
     build_control_config, json_digest, reference_paths, require_attribute_reference,
     sha256, verify_attribute_population, verify_manifest_files,
 )
@@ -32,7 +32,7 @@ from grapher.experiments.learning_ablation import (
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--dataset", required=True, choices=DATASETS)
-    p.add_argument("--variants", nargs="+", choices=(*CONTROLS, "all"), default=["all"])
+    p.add_argument("--variants", nargs="+", choices=(*CONTROLS, *COORDINATES, "all"), default=["all"])
     p.add_argument("--seeds", nargs="+", type=int, default=[41, 42, 43, 44, 45])
     p.add_argument("--stage", choices=("plan", "train", "generate", "evaluate", "all"), default="plan")
     p.add_argument("--dry-run", action="store_true", help="Print exact commands/definitions without creating artifacts or importing torch")
@@ -206,7 +206,11 @@ def _one(args, seed: int, variant: str) -> dict:
             raise ValueError("Learning control config changed; choose a new --run-tag")
         config_path.write_text(config_text)
         if "train" in selected:
-            _run(commands["train"], seed, args)
+            if variant in COORDINATES and (run_dir / "train/manifest.json").is_file():
+                _verify_training(run_dir, config, seed)
+                print(f"Reusing verified coordinate checkpoint: {run_dir}")
+            else:
+                _run(commands["train"], seed, args)
         if any(stage in selected for stage in ("train", "generate", "evaluate")):
             _verify_training(run_dir, config, seed)
         seal_path = generation_dir / "learning_generation_seal.json"
@@ -262,7 +266,7 @@ def main(argv=None) -> int:
     if len(variants) != len(set(variants)):
         p.error("--variants must be distinct")
     for variant in variants:
-        if variant not in applicable_controls(args.dataset):
+        if variant not in applicable_controls(args.dataset) and not (args.dataset not in MOLECULAR and variant in COORDINATES):
             p.error("QM9 S3 is N/A: ordinary degree supervision is already off" if args.dataset == "qm9" and variant == "S3" else f"{variant} is not applicable to {args.dataset}")
     if args.dataset == "qm9" and args.variants == ["all"]:
         print("N/A: QM9 S3 has no active ordinary degree objective and is deliberately excluded.")

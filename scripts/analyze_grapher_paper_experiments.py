@@ -489,6 +489,10 @@ def summarize_runs(args) -> int:
     definitions = [(name,{left:1,right:-1}) for name,left,right in contrast_specs]
     if all(v in variants for v in DEFAULT_VARIANTS):
         definitions.append(("decoder_rewiring_interaction",{"DR":1,"D":-1,"TR":-1,"T":1}))
+    if {"TR", "T", "S4_guided", "S4"} <= set(variants):
+        definitions.append(("encoder_edit_interaction", {"TR":1,"T":-1,"S4_guided":-1,"S4":1}))
+    if {"TR", "full_random", "S4_guided", "S4_random"} <= set(variants):
+        definitions.append(("encoder_guidance_interaction", {"TR":1,"full_random":-1,"S4_guided":-1,"S4_random":1}))
     deltas=[]
     contrast_summaries=[]
     for name,weights in definitions:

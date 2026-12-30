@@ -219,7 +219,10 @@ def heldout_diagnostics(args, training: dict, context: dict) -> dict:
     check.require(all(g.number_of_nodes() > 0 and nx.is_connected(g) for g in graphs), "Held-out log-gap diagnostics require nonempty connected graphs")
     # Do not refit any normalizer or basis on the test split.
     transform = state["spectral_transform"]
-    check.require(transform.get("kind") == "laplacian_log_gap", "Held-out log-gap diagnostics require the checkpoint log-gap parameterization")
+    kind = transform["kind"]
+    check.require(kind in {"laplacian_rank", "laplacian_gap", "laplacian_log_gap"}, "Unsupported transform")
+    check.require(kind == options.get("sde", {}).get("spectral_parameterization", kind), "Checkpoint coordinate mismatch")
+    rmse_key = "standardized_log_gap_rmse" if kind == "laplacian_log_gap" else "standardized_coordinate_rmse"
     tensors = v._padded_dataset(graphs, max_nodes=int(mc["max_nodes"]), max_feat_num=int(mc["max_feat_num"]), spectral_operator="combinatorial_laplacian")
     targets, _ = v._joint_structure_targets(graphs, cfg)
     target_keys = ["graphlet_histogram", "graphlet_mass", "clustering_histogram", "orbit_histogram", "orbit_log_total", "degree_histogram"]
@@ -252,7 +255,7 @@ def heldout_diagnostics(args, training: dict, context: dict) -> dict:
                         err = (estimate[j, 1:n] - s0[j, 1:n]).cpu().numpy()
                         spectrum_err = (estimate_lam[j, :n] - lam0[j, :n]).cpu().numpy()
                         row = {"sample_id": f"{args.split}:{start+j}:t{time_index}:r{repeat}", "graph_index": start+j, "noise_repeat": repeat, "time": time_value, "num_nodes": n,
-                               "standardized_log_gap_rmse": float(np.sqrt(np.mean(err**2))) if n > 1 else None,
+                               rmse_key: float(np.sqrt(np.mean(err**2))) if n > 1 else None,
                                "spectrum_rmse": float(np.sqrt(np.mean(spectrum_err**2))),
                                "epsilon_mse": float(((out["spectrum"][j,1:n] - zs[j,1:n])**2).mean().cpu()) if n > 1 else None}
                         for target_key, target_tensor in zip(target_keys, targets):
@@ -266,7 +269,7 @@ def heldout_diagnostics(args, training: dict, context: dict) -> dict:
     metric_keys = sorted({k for r in rows for k in r if k.endswith(("_rmse", "_mae", "_mse"))})
     return {"format": "graphes_heldout_prediction_diagnostics_v1", "provenance": context,
             "protocol": {"split": args.split, "split_sha256": check.sha256(split_path), "full_split_count": full_count, "evaluated_graph_count": len(graphs), "selection": "full_split" if args.max_graphs is None else "declared_prefix", "times": args.times, "noise_repeats": args.noise_repeats, "batch_size": args.batch_size, "seed": args.seed, "use_ema": use_ema,
-                         "estimator": "s0_hat=(s_t-sigma_t*epsilon_hat)/alpha_t; standardized log gaps; active nonzero modes only", "basis": "held_out_graph_eigenbasis_for_reconstruction_only", "normalizer": "training_checkpoint_only", "aggregation": "mean_of_per_graph_errors_over_fixed_times_and_repeats", "unconditional_generation_metric": False},
+                         "coordinate": kind, "estimator": "s0_hat=(s_t-sigma_t*epsilon_hat)/alpha_t; standardized active ranks", "basis": "held_out_graph_eigenbasis_for_reconstruction_only", "normalizer": "training_checkpoint_only", "aggregation": "mean_of_per_graph_errors_over_fixed_times_and_repeats", "unconditional_generation_metric": False},
             "summary": {k: average(rows, k) for k in metric_keys},
             "metric_denominators": {k: sum(row.get(k) is not None for row in rows) for k in metric_keys},
             "by_time": {str(t): {k: average([r for r in rows if r["time"] == t], k) for k in metric_keys} for t in args.times}, "per_graph": rows}

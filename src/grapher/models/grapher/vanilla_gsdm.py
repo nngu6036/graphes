@@ -617,7 +617,10 @@ def validate_options(options: Mapping[str, Any]) -> None:
             )
         parameterization = str(sde.get("spectral_parameterization", "direct_eigenvalues")).lower()
         if variant in LAPLACIAN_LOGGAP_ALL_VARIANTS:
-            if parameterization != "laplacian_log_gap":
+            if parameterization != "laplacian_log_gap" and not (
+                variant == "vanilla_laplacian_loggap_graphlet"
+                and parameterization in {"laplacian_rank", "laplacian_gap"}
+            ):
                 raise ValueError(
                     "Laplacian log-gap variants require sde.spectral_parameterization=laplacian_log_gap"
                 )
@@ -1636,8 +1639,9 @@ def _fit_laplacian_log_gap_stats(
     *,
     epsilon: float,
     min_std: float,
+    kind: str = "laplacian_log_gap",
 ) -> dict[str, torch.Tensor]:
-    """Fit per-coordinate normalization for log successive Laplacian gaps.
+    """Fit training-only rank statistics. The default uses log gaps.
 
     Coordinate ``j`` (j>=1) represents ``log(lambda_j-lambda_{j-1}+epsilon)``
     whenever that coordinate exists for the active graph. Coordinate zero is a
@@ -1655,7 +1659,12 @@ def _fit_laplacian_log_gap_stats(
         if not bool(valid.any()):
             continue
         gap = (eigenvalues[valid, j] - eigenvalues[valid, j - 1]).clamp_min(0.0)
-        values = torch.log(gap + float(epsilon))
+        if kind == "laplacian_rank":
+            values = eigenvalues[valid, j]
+        elif kind == "laplacian_gap":
+            values = gap
+        else:
+            values = torch.log(gap + float(epsilon))
         mean[j] = values.mean()
         # population std is stable even if only one graph has this coordinate
         sigma = values.std(unbiased=False) if values.numel() > 1 else torch.tensor(0.0, dtype=values.dtype)
@@ -1709,6 +1718,25 @@ def _log_gap_state_to_laplacian_eigenvalues(
     return eig * active.to(eig.dtype)
 
 
+def _ordered_projection(x, active):
+    """Isotonic regression on each active prefix using the max-min formula.
+
+    For rank k, maximize over starts i <= k the minimum interval
+    mean over ends j >= k. Padding cannot affect an active interval.
+    """
+    n = x.shape[1]
+    if not n:
+        return x
+    sums = torch.nn.functional.pad(x.cumsum(1), (1, 0))
+    idx = torch.arange(n, device=x.device)
+    lengths = idx[None, :] - idx[:, None] + 1
+    averages = (sums[:, None, 1:] - sums[:, :-1, None]) / lengths.clamp_min(1)
+    averages = averages.masked_fill(~active[:, None, :], float("inf"))
+    minima = averages.flip(2).cummin(2).values.flip(2)
+    fit = minima.masked_fill(lengths <= 0, -float("inf")).amax(1)
+    return fit.clamp_min(0).masked_fill(~active, 0)
+
+
 def _spectral_state_to_operator_eigenvalues(
     state: torch.Tensor,
     flags: torch.Tensor,
@@ -1719,6 +1747,18 @@ def _spectral_state_to_operator_eigenvalues(
     mode = str((spectral_transform or {}).get("kind", "direct_eigenvalues")).lower()
     if mode in {"direct_eigenvalues", "direct", "eigenvalues"}:
         return state
+    if mode in {"laplacian_rank", "laplacian_gap"}:
+        if spectral_operator != "combinatorial_laplacian":
+            raise ValueError("Coordinate controls require the combinatorial Laplacian")
+        mean = torch.as_tensor(spectral_transform["mean"]).to(state)
+        std = torch.as_tensor(spectral_transform["std"]).to(state)
+        x = (state * std + mean)[:, 1:]
+        active = flags[:, 1:].bool()
+        if mode == "laplacian_rank":
+            values = _ordered_projection(x, active)
+        else:
+            values = x.clamp_min(0).cumsum(1).masked_fill(~active, 0)
+        return torch.nn.functional.pad(values, (1, 0))
     if mode == "laplacian_log_gap":
         if spectral_operator != "combinatorial_laplacian":
             raise ValueError("laplacian_log_gap is only valid for the combinatorial Laplacian")
@@ -1743,6 +1783,16 @@ def _operator_eigenvalues_to_spectral_state(
     mode = str((spectral_transform or {}).get("kind", "direct_eigenvalues")).lower()
     if mode in {"direct_eigenvalues", "direct", "eigenvalues"}:
         return eigenvalues
+    if mode in {"laplacian_rank", "laplacian_gap"}:
+        if spectral_operator != "combinatorial_laplacian":
+            raise ValueError("Coordinate controls require the combinatorial Laplacian")
+        mean = torch.as_tensor(spectral_transform["mean"]).to(eigenvalues)
+        std = torch.as_tensor(spectral_transform["std"]).to(eigenvalues)
+        values = eigenvalues[:, 1:]
+        if mode == "laplacian_gap":
+            values = (values - eigenvalues[:, :-1]).clamp_min(0)
+        z = (values - mean[1:]) / std[1:].clamp_min(1e-12)
+        return torch.nn.functional.pad(z * flags[:, 1:], (1, 0))
     if mode == "laplacian_log_gap":
         if spectral_operator != "combinatorial_laplacian":
             raise ValueError("laplacian_log_gap is only valid for the combinatorial Laplacian")
@@ -2767,14 +2817,16 @@ def train(wrapper, request: TrainRequest, options: Mapping[str, Any]) -> Trainin
     joint_graphlet_cfg = _resolved_structure_summary_config(options)
     if variant in LAPLACIAN_LOGGAP_ALL_VARIANTS:
         sde_cfg = dict(options.get("sde", {}) or {})
+        kind = sde_cfg.get("spectral_parameterization", "laplacian_log_gap")
         stats = _fit_laplacian_log_gap_stats(
             train_data[5],
             train_data[2],
+            kind=kind,
             epsilon=float(sde_cfg.get("log_gap_epsilon", 1.0e-6)),
             min_std=float(sde_cfg.get("log_gap_min_std", 1.0e-3)),
         )
         spectral_transform = {
-            "kind": "laplacian_log_gap",
+            "kind": kind,
             "epsilon": float(sde_cfg.get("log_gap_epsilon", 1.0e-6)),
             "exp_clip": float(sde_cfg.get("log_gap_exp_clip", 20.0)),
             "mean": stats["mean"],
@@ -4068,7 +4120,7 @@ def generate(wrapper, request: GenerateRequest, state: Mapping[str, Any], manife
                 ),
                 "spectral_parameterization": str(spectral_transform.get("kind", "direct_eigenvalues")),
                 "nonnegative_and_nondecreasing_by_construction": (
-                    str(spectral_transform.get("kind", "")).lower() == "laplacian_log_gap"
+                    str(spectral_transform.get("kind", "")).lower() in {"laplacian_log_gap", "laplacian_rank", "laplacian_gap"}
                 ),
                 "valid_laplacian_projection_applied": False,
             }

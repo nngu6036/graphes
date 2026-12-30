@@ -21,7 +21,8 @@ DATASETS = ("community_small", "ego_small", "qm9", "zinc")
 SERIALIZED = dict(zip(DATASETS, ("sbm", "ego_small", "qm9_attributed", "zinc")))
 GENERIC = DATASETS[:2]
 STUDIES = {"budgets": "rewiring_budget", "temperature": "gumbel_temperature", "masks": "molecular_masks", "reservoir": "basis_reservoir", "basis": "basis_sensitivity", "donor_replay": "donor_replay"}
-EXPERIMENTS = ("reference", "d0", "learning", "learning_summary", *STUDIES, "diagnostics", "summary_consistency", "audit", "drift", "uncertainty", "coverage", "gallery", "trajectory", "runtime", "training_cost", "cost_summary", "provenance", "baseline", "baseline_summary")
+NOVELTY = ("coordinates", "guidance", "learning_diagnostics", "novelty_summary")
+EXPERIMENTS = (*NOVELTY, "reference", "d0", "learning", "learning_summary", *STUDIES, "diagnostics", "summary_consistency", "audit", "drift", "uncertainty", "coverage", "gallery", "trajectory", "runtime", "training_cost", "cost_summary", "provenance", "baseline", "baseline_summary")
 GENERIC_BASELINES = ("graphrnn", "gdss", "digress", "edge", "spectre", "gdsm", "catflow", "defog", "hog_diff")
 MOLECULAR_BASELINES = ("gdss", "digress", "catflow", "defog", "hog_diff")
 
@@ -61,10 +62,16 @@ def parser():
     p.add_argument("--diagnostic-times", nargs="+", type=float, default=[.1, .3, .5, .7, .9])
     p.add_argument("--noise-repeats", type=int, default=3)
     p.add_argument("--max-heldout-graphs", type=int, help="Optional declared diagnostic prefix; full split by default")
-    p.add_argument("--models", nargs="+", choices=GENERIC_BASELINES, help="Baseline evidence commands only; defaults to paper baselines supported on each dataset")
+    p.add_argument("--models", nargs="+", choices=(*GENERIC_BASELINES, "full", "S4"), help="Baseline models or guidance models full/S4; defaults to paper baselines supported on each dataset")
     p.add_argument("--baseline-stage", choices=("train", "generate", "evaluate", "all"), default="evaluate")
     p.add_argument("--baseline-run-template", default="seed_{seed}_{model}_{dataset}_paper_baseline_v1")
     p.add_argument("--baseline-generation-template", default="paper_baseline_v1_seed_{seed}_n_{n}")
+    p.add_argument("--coordinates", nargs="+", choices=["direct","gap","log_gap"], default=["direct","gap"])
+    p.add_argument("--coordinate-tag", default="paper_coordinates_v1")
+    p.add_argument("--reuse-reference", action="store_true", help="Audit and reuse T instead of fitting log_gap")
+    p.add_argument("--policies", nargs="+", choices=["random","guided","shuffled"], default=None)
+    p.add_argument("--budget", choices=["1:8","1"], default="1:8", help="Archived TR budget per ID or fixed one")
+    p.add_argument("--include-s4-random", action="store_true")
     return p
 
 
@@ -227,7 +234,96 @@ def costs(args, dataset, seed):
         py(args, "profile_grapher_paper.py", values, seed=seed)
 
 
+def novelty(args, dataset):
+    """Build matched controls without changing historical run or report directories."""
+    n = count(args, dataset)
+    modes = {"direct": "Direct", "gap": "Gap", "log_gap": "LogGap"}
+    arms = [modes[x] for x in args.coordinates if not (args.reuse_reference and x == "log_gap")]
+    base = args.report_root / args.study_tag / dataset / f"n_{n}" / args.budget.replace(":", "to")
+    if args.experiment == "coordinates":
+        if args.reuse_reference:
+            for seed in args.seeds:
+                _, run, gen, config = reference(args, dataset, seed)
+                py(args, "grapher_novelty.py", [
+                    "--verify-only", "--dataset", dataset, "--serialized-dataset", SERIALIZED[dataset],
+                    "--dataset-root", args.dataset_root, "--seed", seed, "--num-samples", n,
+                    "--run-dir", run, "--generation-dir", gen, "--config", config, "--source", gen,
+                    "--model", "full", "--output-dir", base / f"seed_{seed}"], seed=seed)
+        if arms:
+            per_dataset(argparse.Namespace(**{**vars(args), "experiment": "learning",
+                                               "variants": arms, "run_tag": args.coordinate_tag}), dataset)
+        return
+    runs = []
+    contrasts = []
+    for seed in args.seeds:
+        _, run, gen, config = reference(args, dataset, seed)
+        dest = base / f"seed_{seed}"
+        def learned(v):
+            tag = args.run_tag if v in ("S0", "S4") else args.coordinate_tag
+            return (args.output_root / "grapher" / dataset / f"seed_{seed}_{dataset}_{tag}_{v}"
+                    / "generations" / f"{tag}_seed_{seed}_n_{n}")
+        if args.experiment == "novelty_summary":
+            paths = {"T": gen/"ablations/T", "S0": learned("S0"), "S4": learned("S4"),
+                     **{v: learned(v) for v in arms}}
+            if args.budget == "1:8":
+                paths["TR"] = gen/"ablations/TR"
+            else:
+                paths["TR"] = dest/"full_guided"
+            paths.update({v: dest/v for v in ["full_random", "full_shuffled", "S4_guided"]})
+            if args.include_s4_random:
+                paths["S4_random"] = dest/"S4_random"
+            for v, folder in paths.items():
+                if args.execute:
+                    from check_grapher_ablation_artifacts import artifact, read_json, require
+                    meta = read_json(folder/"manifest.json")
+                    graph = artifact(folder, meta["base_graphs"], v)
+                    report = read_json(folder/(args.evaluation_subdir or f"evaluation_{args.reference_split}")/"graph_evaluation_report.json")
+                    digest = report.get("generated_graphs_sha256") or report.get("source_files", {}).get("generated_graphs", {}).get("sha256")
+                    require(not digest or digest == meta["base_graphs"]["sha256"], f"Stale evaluation: {graph}")
+                    if v in arms + ["S4", "S0"]:
+                        ref = read_json(gen/"manifest.json")
+                        require(meta["sampled_basis_indices"]["sha256"] == ref["sampled_basis_indices"]["sha256"], "Donor schedule mismatch")
+                runs.extend(["--run", f"{seed},{v}={folder}"])
+            continue
+        models = args.models or ["full"]
+        todo = (args.variants or ["S4"]) if args.experiment == "learning_diagnostics" else models
+        for model in todo:
+            source = gen if model == "full" else learned(model)
+            common = ["--dataset", dataset, "--serialized-dataset", SERIALIZED[dataset],
+                      "--dataset-root", args.dataset_root, "--seed", seed, "--num-samples", n,
+                      "--run-dir", run, "--generation-dir", gen, "--config", config,
+                      "--source", source, "--model", model, "--device", args.device]
+            if args.experiment == "learning_diagnostics":
+                values = [*common, "--output-dir", dest/"diagnostics"/model/args.reference_split,
+                          "--split", args.reference_split, "--times", *args.diagnostic_times,
+                          "--noise-repeats", args.noise_repeats]
+                if args.max_heldout_graphs:
+                    values += ["--max-graphs", args.max_heldout_graphs]
+                py(args, "grapher_novelty.py", values, seed=seed)
+            else:
+                for policy in args.policies:
+                    label = f"{model}_{policy}"
+                    folder = dest/label
+                    values = [*common, "--policy", policy, "--budget", args.budget,
+                              "--output-dir", folder, "--phase", args.phase]
+                    py(args, "grapher_novelty.py", values, seed=seed)
+                    if args.phase != "generate":
+                        evaluation(args, dataset, seed, folder, label)
+    if args.experiment == "novelty_summary":
+        log = "LogGap" if "LogGap" in paths else "T"
+        for x, y in [("Gap","Direct"), (log,"Gap"), (log,"Direct"), ("T","S0"), ("T","S4"),
+                     ("TR","T"), ("TR","full_random"), ("TR","full_shuffled"),
+                     ("S4_guided","S4"), ("TR","S4_guided"), ("S4_guided","S4_random")]:
+            if x in paths and y in paths:
+                contrasts += ["--contrast", f"{x}_minus_{y}={x},{y}"]
+        py(args, "analyze_grapher_paper_experiments.py", ["summarize", *runs, "--variants", *paths,
+            "--pairing", "seed", *contrasts, "--evaluation-subdir", args.evaluation_subdir or f"evaluation_{args.reference_split}",
+            "--output-dir", base/"summary"/args.reference_split])
+
+
 def per_dataset(args, dataset):
+    if args.experiment in NOVELTY:
+        return novelty(args, dataset)
     n = count(args, dataset)
     variants = ["T", "D", "TR", "DR"] if dataset in GENERIC else ["T", "TR"]
     evaluation_subdir = args.evaluation_subdir or f"evaluation_{args.reference_split}"
@@ -369,18 +465,29 @@ def main(argv=None):
         setattr(args, name, getattr(args, name).expanduser().resolve())
     args.partial = False
     if args.datasets is None:
-        args.datasets = list(GENERIC if args.experiment in ("d0", "budgets", "temperature", "gallery") else (DATASETS[2:] if args.experiment == "masks" else DATASETS))
+        args.datasets = list(GENERIC if args.experiment in (*NOVELTY, "d0", "budgets", "temperature", "gallery") else (DATASETS[2:] if args.experiment == "masks" else DATASETS))
     if not args.seeds or len(set(args.seeds)) != len(args.seeds) or any(seed not in range(41,46) for seed in args.seeds):
         raise SystemExit("Use distinct configured seeds 41 through 45")
     if args.num_samples is not None and args.num_samples < 1:
         raise SystemExit("--num-samples must be positive")
     if args.profile_batch_size is not None and args.profile_batch_size < 1:
         raise SystemExit("--profile-batch-size must be positive")
-    for tag in (args.generation_tag, args.run_tag, args.study_tag, args.fresh_tag):
+    if args.experiment in NOVELTY:
+        if args.experiment == "guidance" and args.policies is None:
+            args.policies = ["guided"] if "S4" in (args.models or []) else ["random", "shuffled"]
+        if set(args.models or []) - {"full","S4"}:
+            raise SystemExit("Use --models full S4 for guidance")
+        if set(args.variants or []) - {"full","Direct","Gap","LogGap","S4","S0"}:
+            raise SystemExit("Invalid diagnostic variant")
+        if len(set(args.coordinates)) != len(args.coordinates):
+            raise SystemExit("Duplicate coordinate")
+        if args.experiment == "guidance" and "S4" in (args.models or []) and "shuffled" in args.policies:
+            raise SystemExit("Shuffle only the full model. Run S4 guided/random separately.")
+    for tag in (args.coordinate_tag, args.generation_tag, args.run_tag, args.study_tag, args.fresh_tag):
         if not tag or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for c in tag):
             raise SystemExit("Tags must be nonempty path-free identifiers")
     for dataset in args.datasets:
-        if args.experiment in ("d0", "budgets", "temperature", "gallery") and dataset not in GENERIC:
+        if args.experiment in (*NOVELTY, "d0", "budgets", "temperature", "gallery") and dataset not in GENERIC:
             raise SystemExit(f"{args.experiment} is generic-only; molecular D/DR are outside the paper's scope")
         if args.experiment == "masks" and dataset in GENERIC:
             raise SystemExit("masks requires QM9 or ZINC")

@@ -16,7 +16,11 @@ DATASETS = ("community_small", "ego_small", "qm9", "zinc")
 MOLECULAR = ("qm9", "zinc")
 CONTROLS = ("S0", "S1", "S2", "S3", "S4", "K3", "K34", "A0", "A1", "A2")
 SERIALIZED = {"community_small": "sbm", "ego_small": "ego_small", "qm9": "qm9_attributed", "zinc": "zinc"}
+COORDINATES = {"Direct": "laplacian_rank", "Gap": "laplacian_gap", "LogGap": "laplacian_log_gap"}
 DEFINITIONS = {
+    "Direct": "Full supervision with standardized direct Laplacian eigenvalues.",
+    "Gap": "Full supervision with standardized ordinary Laplacian gaps.",
+    "LogGap": "Fresh fully supervised log-gap reference.",
     "S0": "Zero total topology-summary loss; retain all heads and backbone capacity.",
     "S1": "Zero topology graphlet histogram and mass losses; retain their heads.",
     "S2": "Zero topology orbit and clustering losses; clustering is already disabled, so this is orbit removal.",
@@ -59,7 +63,7 @@ def build_control_config(base: Mapping[str, Any], dataset: str, variant: str, se
     Removal controls set loss weights to zero rather than removing modules. This
     preserves network capacity and parameter initialization under the same seed.
     """
-    if variant not in applicable_controls(dataset):
+    if variant not in applicable_controls(dataset) and not (dataset not in MOLECULAR and variant in COORDINATES):
         reason = "QM9 ordinary degree supervision is already disabled; S3 is N/A" if dataset == "qm9" and variant == "S3" else f"{variant} is not defined for {dataset}"
         raise ValueError(reason)
     result = copy.deepcopy(dict(base))
@@ -70,7 +74,9 @@ def build_control_config(base: Mapping[str, Any], dataset: str, variant: str, se
     summary = options[summary_key]
     if not bool(summary.get("enabled", False)) or float(summary.get("loss_weight", 0)) <= 0:
         raise ValueError("Reference has no active topology-summary objective")
-    if variant == "S0":
+    if variant in COORDINATES:
+        options["sde"]["spectral_parameterization"] = COORDINATES[variant]
+    elif variant == "S0":
         summary["loss_weight"] = 0.0
     elif variant == "S1":
         if not _active_task(summary, "graphlet", ("histogram_weight", "mass_weight")):
