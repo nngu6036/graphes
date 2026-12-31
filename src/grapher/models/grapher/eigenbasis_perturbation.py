@@ -109,8 +109,8 @@ def validate_config(config: Mapping[str, Any]) -> None:
         raise ValueError(f"Unknown eigenbasis perturbation settings: {unknown}")
     if str(config.get("stage", "decode")) not in {"reverse", "decode"}:
         raise ValueError("eigenbasis perturbation stage must be 'reverse' or 'decode'")
-    if str(config.get("method", "givens")) not in {"givens", "sign"}:
-        raise ValueError("eigenbasis perturbation method must be givens or sign")
+    if str(config.get("method", "givens")) not in {"givens", "sign", "haar"}:
+        raise ValueError("eigenbasis perturbation method must be givens, sign or haar")
     if str(config.get("pairing", "adjacent")) not in {"adjacent", "random", "repeated"}:
         raise ValueError("eigenbasis perturbation pairing must be adjacent, random, or repeated")
     for name in ("repeated_atol", "repeated_rtol"):
@@ -136,7 +136,7 @@ def validate_config(config: Mapping[str, Any]) -> None:
 
 def enabled(config: Mapping[str, Any]) -> bool:
     return bool(config.get("enabled", False)) and (
-        str(config.get("method", "givens")) == "sign" or (
+        str(config.get("method", "givens")) in {"sign","haar"} or (
             float(config.get("sigma", 0.0)) > 0.0 and int(config.get("num_rotations", 0)) > 0
         )
     )
@@ -221,7 +221,16 @@ def perturb_laplacian_basis(
 
         # Columns 1,...,n-1 are the nonconstant Laplacian modes.  At least two
         # such modes are required for a nontrivial rotation.
-        if active and method == "sign":
+        if active and method == "haar":
+            # Gaussian QR with positive diagonal R gives Haar measure on
+            # the complement of the fixed normalized all-ones vector.
+            z = np.ones((n,n), dtype=np.float64)
+            z[:,1:] = rng.standard_normal((n,n-1))
+            q, r = np.linalg.qr(z)
+            q *= np.where(np.diag(r) < 0, -1., 1.)
+            out[row] = torch.eye(out.shape[-1], device=out.device, dtype=out.dtype)
+            out[row,:n,:n] = torch.as_tensor(q, device=out.device, dtype=out.dtype)
+        elif active and method == "sign":
             sign_flips = [j for j in range(1, n) if rng.random() < 0.5]
             for j in sign_flips:
                 out[row, :, j] *= -1.0
@@ -271,6 +280,7 @@ def perturb_laplacian_basis(
             {
                 "enabled": bool(active),
                 "num_nodes": n,
+                "haar_resampled": active and method == "haar",
                 "requested_rotations": requested_rotations,
                 "applied_rotations": len(rotations),
                 "pairing": pairing,

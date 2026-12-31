@@ -109,6 +109,14 @@ class Study:
                      "basis_parameters": {k: getattr(args, k) for k in
                          ("perturbation_sigma", "rotations", "repeated_atol", "repeated_rtol")},
                      "device": args.device}
+        if args.study in ("donor_random","donor_guided","basis_haar"):
+            self.shared["pairing"] += ", archived TR budget and RNG per ID"
+            tr = self.directory/"ablations/TR"
+            self.plan["tr_sha256"] = _sha(tr/"manifest.json")
+            self.plan["tr_diagnostics_sha256"] = _sha(_record(tr,_json(tr/"manifest.json")["diagnostics"],"TR diagnostics"))
+            if args.study == "donor_random":
+                import grapher_novelty
+                self.plan["random_policy_sha256"] = _sha(Path(grapher_novelty.__file__))
         self.signature = basis_control.digest(self.plan)
         self.root.mkdir(parents=True, exist_ok=True)
         intent = self.root / "sampling_ablation_intent.json"
@@ -390,14 +398,38 @@ def _replay(study, arms):
         from grapher.models.grapher.vanilla_gsdm import _graphs
         training = _graphs(training_path)
     _require(len(training) == len(bank), "Training graph order cannot be matched to checkpoint donor bank")
+    policy = arms[0]["control"]
+    if policy != "replay":
+        tr = study.directory/"ablations/TR"
+        rows = _json(_record(tr,_json(tr/"manifest.json")["diagnostics"],"TR diagnostics"))["per_graph"]
+        _require([r["sample_id"] for r in rows]==study.ids, "Expected complete ordered TR budgets")
+        if policy == "donor_guided":
+            preds = study.load("predicted_structure_summaries")
+            payload = state.get("structure_summary") or state.get("graphlet_summary")
+            _require(payload and payload.get("enabled"),"Missing frozen summary metadata")
+        else:
+            from grapher_novelty import random_swaps
     def operation(i):
         donor = int(indices[i]); n = int(sizes[donor]); graph = training[donor].copy()
         observed = nx.to_numpy_array(graph, nodelist=range(n), weight=None)
         _require(observed.shape == bank[donor, :n, :n].shape and np.array_equal(observed, bank[donor, :n, :n]),
                  f"Training donor adjacency differs from checkpoint: {donor}")
+        if policy != "replay":
+            steps, seed = rows[i]["requested_steps"], rows[i]["rewiring_seed"]
+            _require(1 <= steps <= 8,"Unexpected TR budget")
+            if policy == "donor_guided":
+                _require(preds[i]["graph_index"] == i,"Misaligned frozen prediction")
+                result,info = _refine_one(graph, preds[i], payload, study.cfg,seed,i,steps)
+            else:
+                result,info = random_swaps(graph,study.cfg["graphlet_refinement"]["refiner"],seed,steps)
+            _same_invariants(graph,result,connectivity=True,label=study.ids[i])
+            _require(not nx.number_of_selfloops(result) and not result.is_multigraph() and not result.is_directed(),"Invalid edited graph")
+            return result,dict(info,original_donor_index=donor,requested_steps=steps,
+                      rewiring_seed=seed,policy=policy,changed=graph.edges()!=result.edges(),
+                      prediction_index=i if policy=="donor_guided" else None)
         return graph, {"original_donor_index": donor, "training_donor_replay": True,
                        "requested_steps": 0, "accepted_steps": 0}
-    study.per_sample(arms[0], operation, timing_scope="copy actual matched training donors; no neural generation; memorization diagnostic")
+    study.per_sample(arms[0], operation, timing_scope="matched donor edits including bank checks" if policy!="replay" else "copy actual matched training donors; no neural generation; memorization diagnostic")
 
 
 def _build_basis_refiner(study, directory, generation):
@@ -417,10 +449,17 @@ def _build_basis_refiner(study, directory, generation):
         _require(payload.get("enabled") is True, "Basis TR requires frozen topology-summary metadata")
         cfg = study.cfg["graphlet_refinement"]
         _require(cfg.get("enabled") is True, "Basis TR requires the configured main rewiring operator")
+        archived = None
+        if study.args.study == "basis_haar":
+            tr = study.directory/"ablations/TR"
+            archived = _json(_record(tr,_json(tr/"manifest.json")["diagnostics"],"TR diagnostics"))["per_graph"]
+            _require([r["sample_id"] for r in archived]==study.ids,"TR sample order mismatch")
         def refine(i, source):
             budget = _sample_random_step_budget(np.random.default_rng(_seed(study.args.seed, i, 610001)), cfg,
                                                fallback=int(cfg.get("refiner", {}).get("steps", 0)))
             seed = _seed(study.args.seed, i, 620001)
+            if archived is not None:
+                budget,seed = archived[i]["requested_steps"],archived[i]["rewiring_seed"]
             graph, row = _refine_one(source, predictions[i], payload, study.cfg, seed, i, budget)
             return graph, {**row, "planned_budget": budget, "rewiring_seed": seed}
         return refine
@@ -476,11 +515,13 @@ def _basis(study, arms):
         sample["basis_ablation"] = schedule
         sample["matched_ablation"] = {"enabled": False}
         sample.setdefault("degree_constrained_realization", {})["enabled"] = False
-        perturbation = {"enabled": control in {"sign", "repeated", "random_rotation"},
-                        "stage": "reverse", "method": "sign" if control == "sign" else "givens",
+        perturbation = {"enabled": control in {"sign", "repeated", "random_rotation","haar"},
+                        "stage": "reverse", "method": control if control in {"haar","sign"} else "givens",
                         "pairing": "repeated" if control == "repeated" else "random",
                         "sigma": study.args.perturbation_sigma, "num_rotations": study.args.rotations,
                         "repeated_atol": study.args.repeated_atol, "repeated_rtol": study.args.repeated_rtol}
+        if control == "haar":
+            perturbation.update(sigma=0., num_rotations=0)
         sample["eigenbasis_perturbation"] = perturbation
         options = {"runtime": {"device": study.args.device}, "sample": sample,
                    "generation_batch_size": study.cfg["generation_batch_size"]}
@@ -548,6 +589,10 @@ def _basis(study, arms):
         if generation.get("eigenbasis_perturbation_diagnostics"):
             diag_path = _record(target, generation["eigenbasis_perturbation_diagnostics"], "basis diagnostics")
             basis_rows = _json(diag_path).get("per_graph", [])
+        if control == "haar":
+            _require(len(basis_rows)==len(study.ids) and all(d.get("haar_resampled") and
+                d["orthogonality_error_after"] < 1e-4 and d["zero_mode_error_after"] < 1e-4
+                for d in basis_rows),"Invalid Haar basis diagnostics")
         graphs = load_trusted_networkx_pickle(_record(target, generation.get("base_graphs"), "basis T endpoints"))
         _population(graphs, study.ids, "basis T endpoints")
         common_extra = {"timing_shared_run_id": generation_id, "reverse_measurement": stats,
@@ -592,6 +637,7 @@ def run_study(args, cfg, generation, context, checkpoint, arms):
     study = Study(args, cfg, generation, context, checkpoint, arms)
     handlers = {"rewiring_budget": _budgets, "gumbel_temperature": _temperatures,
                 "molecular_masks": _masks, "donor_replay": _replay,
+                "basis_haar": _basis, "donor_random": _replay, "donor_guided": _replay,
                 "basis_reservoir": _basis, "basis_sensitivity": _basis}
     handlers[args.study](study, arms)
     return study.finish()

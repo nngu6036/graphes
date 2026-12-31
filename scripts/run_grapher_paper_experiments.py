@@ -20,8 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DATASETS = ("community_small", "ego_small", "qm9", "zinc")
 SERIALIZED = dict(zip(DATASETS, ("sbm", "ego_small", "qm9_attributed", "zinc")))
 GENERIC = DATASETS[:2]
-STUDIES = {"budgets": "rewiring_budget", "temperature": "gumbel_temperature", "masks": "molecular_masks", "reservoir": "basis_reservoir", "basis": "basis_sensitivity", "donor_replay": "donor_replay"}
-NOVELTY = ("coordinates", "guidance", "learning_diagnostics", "novelty_summary")
+STUDIES = {"donor_random":"donor_random","donor_guided":"donor_guided","haar":"basis_haar","budgets": "rewiring_budget", "temperature": "gumbel_temperature", "masks": "molecular_masks", "reservoir": "basis_reservoir", "basis": "basis_sensitivity", "donor_replay": "donor_replay"}
+NOVELTY = ("donor_summary", "coordinates", "guidance", "learning_diagnostics", "novelty_summary")
 EXPERIMENTS = (*NOVELTY, "reference", "d0", "learning", "learning_summary", *STUDIES, "diagnostics", "summary_consistency", "audit", "drift", "uncertainty", "coverage", "gallery", "trajectory", "runtime", "training_cost", "cost_summary", "provenance", "baseline", "baseline_summary")
 GENERIC_BASELINES = ("graphrnn", "gdss", "digress", "edge", "spectre", "gdsm", "catflow", "defog", "hog_diff")
 MOLECULAR_BASELINES = ("gdss", "digress", "catflow", "defog", "hog_diff")
@@ -190,7 +190,7 @@ def sampling(args, dataset):
                 "--dataset-root", args.dataset_root, "--seed", seed, "--num-samples", count(args,dataset), "--device", args.device,
                 "--output-root", destination, "--budgets", *args.budgets, "--temperatures", *args.temperatures,
                 "--reservoir-caps", *args.reservoir_caps, "--donor-offsets", *args.donor_offsets,
-                "--temperature-rewire-budget", args.temperature_rewire_budget], seed=seed, accepted=(0,3))
+                "--temperature-rewire-budget", args.temperature_rewire_budget], seed=seed, accepted=(0,) if study in ("basis_haar","donor_guided","donor_random") else (0,3))
         if args.phase != "generate":
             for variant in arms:
                 evaluation(args, dataset, seed, destination / variant, variant)
@@ -322,6 +322,32 @@ def novelty(args, dataset):
 
 
 def per_dataset(args, dataset):
+    if args.experiment == "donor_summary":
+        n = count(args,dataset)
+        base = args.report_root / args.study_tag / dataset
+        runs = []
+        for seed in args.seeds:
+            gen = reference(args,dataset,seed)[2]
+            def path(study, branch):
+                return base/study/f"seed_{seed}_n_{n}"/branch
+            cells = {"T":gen/"ablations/T","TR":gen/"ablations/TR",
+                     "Replay":path("donor_replay","B_donor_replay"),
+                     "DonorRandom":path("donor_random","B_donor_random"),
+                     "DonorGuided":path("donor_guided","B_donor_guided"),
+                     "HaarT":path("basis_haar","B_haar_T"),
+                     "HaarTR":path("basis_haar","B_haar_TR"),
+                     "TRandom":base/f"n_{n}"/"1to8"/f"seed_{seed}"/"full_random"}
+            for name, folder in cells.items():
+                runs.extend(["--run",f"{seed},{name}={folder}"])
+        comparisons = []
+        for left,right in [("T","Replay"),("TR","DonorGuided"),("TRandom","DonorRandom"),
+                           ("DonorGuided","DonorRandom"),("DonorRandom","Replay"),
+                           ("TR","TRandom"),("HaarT","T"),("HaarTR","TR")]:
+            comparisons.extend(["--contrast",f"{left}_minus_{right}={left},{right}"])
+        return py(args,"analyze_grapher_paper_experiments.py",["summarize",*runs,
+              "--variants",*cells,"--pairing","seed",*comparisons,"--require-runs",
+              "--evaluation-subdir",f"evaluation_{args.reference_split}",
+              "--output-dir",base/"combined"/f"n_{n}"/args.reference_split])
     if args.experiment in NOVELTY:
         return novelty(args, dataset)
     n = count(args, dataset)
@@ -465,7 +491,7 @@ def main(argv=None):
         setattr(args, name, getattr(args, name).expanduser().resolve())
     args.partial = False
     if args.datasets is None:
-        args.datasets = list(GENERIC if args.experiment in (*NOVELTY, "d0", "budgets", "temperature", "gallery") else (DATASETS[2:] if args.experiment == "masks" else DATASETS))
+        args.datasets = list(GENERIC if args.experiment in (*NOVELTY, "donor_random","donor_guided","haar","d0", "budgets", "temperature", "gallery") else (DATASETS[2:] if args.experiment == "masks" else DATASETS))
     if not args.seeds or len(set(args.seeds)) != len(args.seeds) or any(seed not in range(41,46) for seed in args.seeds):
         raise SystemExit("Use distinct configured seeds 41 through 45")
     if args.num_samples is not None and args.num_samples < 1:
@@ -487,7 +513,7 @@ def main(argv=None):
         if not tag or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for c in tag):
             raise SystemExit("Tags must be nonempty path-free identifiers")
     for dataset in args.datasets:
-        if args.experiment in (*NOVELTY, "d0", "budgets", "temperature", "gallery") and dataset not in GENERIC:
+        if args.experiment in (*NOVELTY, "donor_random","donor_guided","haar","d0", "budgets", "temperature", "gallery") and dataset not in GENERIC:
             raise SystemExit(f"{args.experiment} is generic-only; molecular D/DR are outside the paper's scope")
         if args.experiment == "masks" and dataset in GENERIC:
             raise SystemExit("masks requires QM9 or ZINC")

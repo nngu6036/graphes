@@ -471,6 +471,8 @@ def summarize_runs(args) -> int:
     records,seeds,variants = resolve_runs(args)
     index = {(r["seed"],r["variant"]):r for r in records}
     metrics = sorted({name for r in records for name in r["metrics"]})
+    if getattr(args,"require_runs",False):
+        metrics = [m for m in metrics if m not in saved.TIMING_METRICS]
     protocols = {r.get("protocol_fingerprint") for r in records if r["status"] in {"complete","partial"}}
     blocked = len(protocols)>1
     summaries = []
@@ -529,7 +531,10 @@ def summarize_runs(args) -> int:
     write_csv(args.output_dir / "paired_contrasts.csv",contrast_summaries)
     write_csv(args.output_dir / "per_seed_differences.csv",deltas)
     print(f"Summarized {len(records)} runs; incompatible protocol aggregation blocked={blocked}.")
-    incomplete=blocked or any(r["status"]!="complete" for r in records) or any(r["missing_seeds"] for r in summaries+contrast_summaries)
+    incomplete=blocked or any(r["status"]!="complete" for r in records)
+    if getattr(args,"require_runs",False) and incomplete:
+        return 1
+    incomplete=incomplete or any(r["missing_seeds"] for r in summaries+contrast_summaries)
     return 1 if args.require_complete and incomplete else 0
 
 
@@ -736,6 +741,7 @@ def main(argv=None) -> int:
     audit.add_argument("--rate-tolerance",type=float,default=1e-6)
     summary=commands.choices["summarize"]
     summary.add_argument("--contrast",action="append",default=[],metavar="NAME=LEFT,RIGHT")
+    summary.add_argument("--require-runs",action="store_true",help="Require complete, compatible runs and omit mixed timing scopes")
     summary.add_argument("--pairing",choices=("matched","seed"),default="matched",
                          help="seed: paired training seeds only; matched: additionally require identical requested IDs/shared context")
     coverage=commands.add_parser("coverage")

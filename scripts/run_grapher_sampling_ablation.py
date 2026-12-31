@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 STUDIES = ("rewiring_budget", "gumbel_temperature", "molecular_masks",
-           "basis_reservoir", "basis_sensitivity", "donor_replay")
+           "basis_reservoir", "basis_sensitivity", "donor_replay", "donor_random","donor_guided","basis_haar")
 
 
 def token(value):
@@ -49,6 +49,10 @@ def arms_for(args):
     if args.study == "molecular_masks":
         return [{"name": "M1_same_bond", "strict_neighbor_mask": False},
                 {"name": "M1_typed_mask", "strict_neighbor_mask": True}]
+    if args.study in ("donor_random","donor_guided","basis_haar"):
+        return [dict(name="B_"+args.study, control=args.study)]
+    if args.study == "basis_haar":
+        return [dict(name="B_haar",control="haar")]
     if args.study == "donor_replay":
         return [{"name": "B_donor_replay", "control": "replay"}]
     if args.study == "basis_reservoir":
@@ -95,7 +99,7 @@ def main(argv=None):
     try:
         if args.seed < 0 or args.num_samples < 1:
             raise ValueError("Seed must be nonnegative and sample count positive")
-        if args.study in {"rewiring_budget", "gumbel_temperature"} and args.kind != "matched":
+        if args.study in {"rewiring_budget", "gumbel_temperature", "donor_random","donor_guided","basis_haar"} and args.kind != "matched":
             raise ValueError("Exact-degree T/D studies are generic-only; molecular D is not supported")
         if args.study == "molecular_masks" and args.kind != "molecular":
             raise ValueError("Molecular-mask studies require qm9 or zinc")
@@ -130,7 +134,9 @@ def main(argv=None):
         cfg = checker.config_options(args.config)
         checker.require(cfg.get("train", {}).get("epochs") == 200,
                         "Paper experiments require the managed final 200-epoch checkpoint")
-        generation, context, _ = checker.verify_generation(args, cfg)
+        generation, context, receipt = checker.verify_generation(args, cfg)
+        if args.study in ("donor_random","donor_guided","basis_haar"):
+            checker.verify_branches(args,cfg,generation,receipt,["T","TR"])
         trained, _ = checker.training(args, cfg)
         checkpoint = checker.artifact(args.run_dir / "train", trained["checkpoint"], "checkpoint")
         args.output_root.parent.mkdir(parents=True, exist_ok=True)
