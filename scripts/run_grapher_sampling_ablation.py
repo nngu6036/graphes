@@ -49,7 +49,7 @@ def arms_for(args):
     if args.study == "molecular_masks":
         return [{"name": "M1_same_bond", "strict_neighbor_mask": False},
                 {"name": "M1_typed_mask", "strict_neighbor_mask": True}]
-    if args.study in ("donor_random","donor_guided","basis_haar"):
+    if args.study in ("donor_random","donor_guided"):
         return [dict(name="B_"+args.study, control=args.study)]
     if args.study == "basis_haar":
         return [dict(name="B_haar",control="haar")]
