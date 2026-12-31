@@ -6,7 +6,6 @@ Only use your own trusted GraphES pickles and checkpoints. Default is a read-onl
 from __future__ import annotations
 
 import argparse
-import csv
 import fcntl
 import json
 import os
@@ -28,7 +27,180 @@ import run_grapher_paper_experiments as paper
 import summarize_grapher_ablation as saved
 import molecular_swap_audit as audit
 
-PLAN = ROOT / "GraphES_molecular_sweep_plan.csv"
+# Molecular ablation settings are local to this runner. Values are serialized
+# as strings to preserve the original per-arm manifest fields exactly.
+SWEEP_DEFAULTS = {
+    "status": "new matched replay",
+    "planned_seeds": "41 42 43 44 45",
+    "requests_per_seed": "10000",
+    "source": "T",
+    "min_steps": "2",
+    "max_steps": "2",
+    "temperature_schedule": "constant",
+    "temperature_start": "0.5",
+    "temperature_end": "0.5",
+    "weight_group": "default",
+    "topology_graphlet_weight": "0.5",
+    "topology_graphlet_mass_weight": "0.05",
+    "topology_orbit_weight": "0.25",
+    "typed_graphlet_weight": "1.0",
+    "typed_graphlet_mass_weight": "0.1",
+    "strict_typed_mask": "True",
+    "rdkit_candidate_filter": "True",
+    "step_and_initial_absolute_allowance": "0.02",
+    "step_and_initial_relative_allowance": "0.25",
+    "comparator": "T",
+}
+
+DATASET_SETTINGS = {
+    "zinc": {
+        "proposal_budget": "256",
+        "valid_candidate_budget": "96",
+        "note": "Use strict paired series. Verify per-seed FCD and NSPDK.",
+    },
+    "qm9": {
+        "proposal_budget": "128",
+        "valid_candidate_budget": "48",
+        "note": "Confirm QM9 seed 42 evaluation. Report only complete paired seeds.",
+    },
+}
+
+# Each entry overrides the shared defaults for one comparison.
+ARM_SETTINGS = {
+    "T": {
+        "role": "budget zero",
+        "status": "saved endpoint",
+        "min_steps": "0",
+        "max_steps": "0",
+        "temperature_schedule": "",
+        "temperature_start": "",
+        "temperature_end": "",
+        "weight_group": "",
+        "topology_graphlet_weight": "",
+        "topology_graphlet_mass_weight": "",
+        "topology_orbit_weight": "",
+        "typed_graphlet_weight": "",
+        "typed_graphlet_mass_weight": "",
+        "proposal_budget": "",
+        "valid_candidate_budget": "",
+        "strict_typed_mask": "False",
+        "rdkit_candidate_filter": "False",
+        "step_and_initial_absolute_allowance": "",
+        "step_and_initial_relative_allowance": "",
+        "comparator": "",
+    },
+    "TR": {
+        "role": "original random budget and annealing",
+        "status": "saved endpoint",
+        "source": "archived TR",
+        "min_steps": "1",
+        "max_steps": "4",
+        "temperature_schedule": "linear",
+        "temperature_start": "0.75",
+        "temperature_end": "0.25",
+    },
+    "B1": {
+        "role": "budget",
+        "min_steps": "1",
+        "max_steps": "1",
+    },
+    "B2": {
+        "role": "budget and shared weight/temperature reference",
+    },
+    "B3": {
+        "role": "budget",
+        "min_steps": "3",
+        "max_steps": "3",
+    },
+    "B4": {
+        "role": "budget",
+        "min_steps": "4",
+        "max_steps": "4",
+    },
+    "topology_only": {
+        "role": "weight",
+        "weight_group": "topology_only",
+        "topology_graphlet_weight": "1.1875",
+        "topology_graphlet_mass_weight": "0.11875",
+        "topology_orbit_weight": "0.59375",
+        "typed_graphlet_weight": "0.0",
+        "typed_graphlet_mass_weight": "0.0",
+        "comparator": "B2",
+    },
+    "typed_only": {
+        "role": "weight",
+        "weight_group": "typed_only",
+        "topology_graphlet_weight": "0.0",
+        "topology_graphlet_mass_weight": "0.0",
+        "topology_orbit_weight": "0.0",
+        "typed_graphlet_weight": "1.727272727",
+        "typed_graphlet_mass_weight": "0.172727273",
+        "comparator": "B2",
+    },
+    "no_orbit": {
+        "role": "weight",
+        "weight_group": "no_orbit",
+        "topology_graphlet_weight": "0.575757576",
+        "topology_graphlet_mass_weight": "0.057575758",
+        "topology_orbit_weight": "0.0",
+        "typed_graphlet_weight": "1.151515152",
+        "typed_graphlet_mass_weight": "0.115151515",
+        "comparator": "B2",
+    },
+    "typed_double": {
+        "role": "weight",
+        "weight_group": "typed_double",
+        "topology_graphlet_weight": "0.316666667",
+        "topology_graphlet_mass_weight": "0.031666667",
+        "topology_orbit_weight": "0.158333333",
+        "typed_graphlet_weight": "1.266666667",
+        "typed_graphlet_mass_weight": "0.126666667",
+        "comparator": "B2",
+    },
+    "tau_0.125": {
+        "role": "temperature",
+        "temperature_start": "0.125",
+        "temperature_end": "0.125",
+        "comparator": "B2",
+    },
+    "tau_0.25": {
+        "role": "temperature",
+        "temperature_start": "0.25",
+        "temperature_end": "0.25",
+        "comparator": "B2",
+    },
+    "tau_1": {
+        "role": "temperature",
+        "temperature_start": "1",
+        "temperature_end": "1",
+        "comparator": "B2",
+    },
+    "tau_2": {
+        "role": "temperature",
+        "temperature_start": "2",
+        "temperature_end": "2",
+        "comparator": "B2",
+    },
+    "no_worsening": {
+        "role": "optional mechanism test",
+        "status": "optional matched replay",
+        "step_and_initial_absolute_allowance": "0",
+        "step_and_initial_relative_allowance": "0",
+        "comparator": "B2",
+    },
+}
+
+DATASET_ARMS = {
+    "zinc": (
+        "T", "TR", "B1", "B2", "B3", "B4",
+        "topology_only", "typed_only", "no_orbit", "typed_double", "tau_0.125", "tau_0.25",
+        "tau_1", "tau_2", "no_worsening",
+    ),
+    "qm9": (
+        "T", "TR", "B1", "B2", "B3", "B4",
+        "topology_only", "typed_only", "tau_0.25", "tau_1",
+    ),
+}
 SUBSETS = ("reference", "budgets", "weights", "temperature", "non-worsening", "all")
 DATASETS = ("zinc", "qm9")
 BASE = ("T", "TR")
@@ -39,8 +211,12 @@ REPORTS = ("molecular_evaluation_metrics.json", "qed/qed_metrics.json", "evaluat
 
 
 def select(dataset, group):
-    with PLAN.open(newline="", encoding="utf-8-sig") as handle:
-        plan = [r for r in csv.DictReader(handle) if r["dataset"] == dataset]
+    plan = [
+        dict(SWEEP_DEFAULTS, **DATASET_SETTINGS[dataset], dataset=dataset, arm=name)
+        for name in DATASET_ARMS[dataset]
+    ]
+    for row in plan:
+        row.update(ARM_SETTINGS[row["arm"]])
     arms = {r["arm"]: r for r in plan}
     expected = set(BASE) | {"B1", "B2", "B3", "B4", "topology_only", "typed_only", "tau_0.25", "tau_1"}
     if dataset == "zinc":
@@ -69,7 +245,7 @@ def parse(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("task", choices=("check", "summary", *SUBSETS))
     p.add_argument("--datasets", nargs="+", choices=DATASETS)
-    p.add_argument("--seeds", type=int, nargs="+", default=list(range(41, 46)))
+    p.add_argument("--seeds", type=int, nargs="+", default=list(map(int, SWEEP_DEFAULTS["planned_seeds"].split())))
     p.add_argument(
         "--phase",
         choices=("all", "replay", "evaluate"),
@@ -83,7 +259,7 @@ def parse(argv=None):
         action="store_true",
         help="Save a budget trade-off PDF with the summary (requires matplotlib)",
     )
-    p.add_argument("--num-samples", type=int, default=10000, help="Must match saved generation count")
+    p.add_argument("--num-samples", type=int, default=int(SWEEP_DEFAULTS["requests_per_seed"]), help="Must match saved generation count")
     p.add_argument(
         "--chunk-size", type=int, default=128, help="Number of complete molecules per resume checkpoint"
     )
@@ -106,7 +282,7 @@ def parse(argv=None):
     if (
         len(set(a.datasets)) != len(a.datasets)
         or len(set(a.seeds)) != len(a.seeds)
-        or not set(a.seeds) <= set(range(41, 46))
+        or not set(a.seeds) <= set(map(int, SWEEP_DEFAULTS["planned_seeds"].split()))
     ):
         p.error("Use unique dataset names and unique configured seeds 41–45")
     if a.chunk_size < 1 or a.num_samples < 1 or not re.fullmatch("[a-zA-Z0-9_-]+", a.study_tag):
